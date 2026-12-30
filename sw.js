@@ -2,7 +2,7 @@
  * sw.js — Service Worker for PRODUK STOK BBI (Offline-ready Android PWA)
  */
 
-const CACHE_NAME = 'bbi-stok-cache-v4';
+const CACHE_NAME = 'bbi-stok-cache-v5';
 const ASSETS = [
   './',
   './index.html',

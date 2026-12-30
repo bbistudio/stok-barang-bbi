@@ -71,6 +71,15 @@ function doPost(e) {
       return jsonResponse({ ok: true, id: item.id, photoUrl });
     }
 
+    if (body.action === 'delete' && body.id) {
+      const sheet = getOrCreateSheet();
+      const row = findRowById(sheet, body.id);
+      if (row > 0) {
+        sheet.deleteRow(row);
+      }
+      return jsonResponse({ ok: true, deleted: body.id });
+    }
+
     return jsonResponse({ ok: false, error: 'Unknown action' });
   } catch (err) {
     return jsonResponse({ ok: false, error: String(err) });

@@ -145,7 +145,7 @@
 
     const pill = $('#sync-pill');
     if (state.settings.gasUrl) {
-      pill.textContent = state.settings.autoSync ? 'Auto-Sync' : 'Siap Sync';
+      pill.textContent = state.settings.autoSync ? '● Live' : 'Siap Sync';
       pill.className = 'sync-pill online';
     } else {
       pill.textContent = 'Lokal';
@@ -438,6 +438,15 @@
       await reloadData();
       closeModal();
       toast(`Stok ${item.manualCode} dihapus`, 'info');
+
+      if (state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
+        fetch(state.settings.gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'delete', id: item.id }),
+        }).catch(() => {});
+      }
     } finally {
       showProgress(false);
     }
@@ -533,19 +542,32 @@
       if (!data || !data.ok || !Array.isArray(data.items)) return 0;
 
       const localMap = new Map(state.items.map((it) => [it.id, it]));
+      const remoteMap = new Map(data.items.map((it) => [it.id, it]));
       let merged = 0;
+
       for (const remote of data.items) {
         const local = localMap.get(remote.id);
         const remoteTime = new Date(remote.updatedAt || 0).getTime();
         const localTime = local ? new Date(local.updatedAt || 0).getTime() : 0;
-        if (!local || (local.syncStatus === 'synced' && remoteTime > localTime)) {
+        const photoUpdated = local && remote.photoUrl && remote.photoUrl !== local.photoUrl;
+        if (!local || (local.syncStatus === 'synced' && (remoteTime > localTime || photoUpdated))) {
           await BBIStockDB.saveItem(remote);
           merged++;
         }
       }
+
+      // Hapus item lokal yang sudah dihapus di Google Sheet oleh perangkat lain
+      for (const local of state.items) {
+        if (local.syncStatus === 'synced' && !remoteMap.has(local.id)) {
+          await BBIStockDB.deleteItem(local.id);
+          if (local.photoId) await BBIStockDB.deletePhoto(local.photoId);
+          merged++;
+        }
+      }
+
       if (merged > 0) {
         await reloadData();
-        if (!silent) toast(`Sinkronisasi masuk: ${merged} data baru/update`, 'success');
+        if (!silent) toast(`Live sync: ${merged} perubahan diterapkan`, 'success');
       }
       return merged;
     } catch (err) {
@@ -1116,7 +1138,7 @@
       if (document.visibilityState === 'visible' && state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
         syncAllPending(true);
       }
-    }, 30000);
+    }, 5000);
   }
 
   document.addEventListener('DOMContentLoaded', init);
