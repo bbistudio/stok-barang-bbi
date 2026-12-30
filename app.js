@@ -26,8 +26,17 @@
     editFilterTab: 'all', // 'all' | 'unedited' | 'edited'
   };
 
+  function isVerifiedItem(it) {
+    if (!it) return false;
+    const hasCode = Boolean(String(it.manualCode || '').trim());
+    const hasName = Boolean(String(it.productName || '').trim());
+    const hasDims = Number(it.length) > 0 && Number(it.width) > 0 && Number(it.height) > 0;
+    return hasCode && hasName && hasDims;
+  }
+
   function isEditedItem(it) {
     if (!it) return false;
+    if (isVerifiedItem(it)) return true;
     if (it.edited === true) return true;
     const loc = String(it.location || '').trim().toLowerCase();
     if (loc === 'gudang bbi') return true;
@@ -805,12 +814,12 @@
   // ---------- Rendering ----------
   function renderHome() {
     const total = state.items.length;
-    const good = state.items.filter((i) => i.condition === 'barang overall bagus').length;
-    const service = total - good;
+    const verified = state.items.filter(isVerifiedItem).length;
+    const needProcess = total - verified;
 
     $('#stat-total').textContent = total;
-    $('#stat-good').textContent = good;
-    $('#stat-service').textContent = service;
+    $('#stat-good').textContent = verified;
+    $('#stat-service').textContent = needProcess;
 
     const pendingCount = state.items.filter((i) => i.syncStatus !== 'synced').length;
     const badge = $('#pending-badge');
@@ -914,8 +923,8 @@
       return true;
     });
 
-    const uneditedCount = baseFiltered.filter((it) => !isEditedItem(it)).length;
-    const editedCount = baseFiltered.filter((it) => isEditedItem(it)).length;
+    const uneditedCount = baseFiltered.filter((it) => !isVerifiedItem(it)).length;
+    const editedCount = baseFiltered.filter((it) => isVerifiedItem(it)).length;
 
     const countAllEl = $('#tab-count-all');
     const countUneditedEl = $('#tab-count-unedited');
@@ -925,8 +934,8 @@
     if (countEditedEl) countEditedEl.textContent = editedCount;
 
     const filtered = baseFiltered.filter((it) => {
-      if (state.editFilterTab === 'unedited') return !isEditedItem(it);
-      if (state.editFilterTab === 'edited') return isEditedItem(it);
+      if (state.editFilterTab === 'unedited') return !isVerifiedItem(it);
+      if (state.editFilterTab === 'edited') return isVerifiedItem(it);
       return true;
     });
 
@@ -972,7 +981,7 @@
                   <span class="tag">${escapeHtml(it.category)}</span>
                   <span class="tag">${escapeHtml(it.type)}</span>
                   <span class="tag ${condClass}">${escapeHtml(it.condition)}</span>
-                  <span class="tag ${isEditedItem(it) ? 'sync-ok' : 'sync-pending'}">${isEditedItem(it) ? 'Sudah Di-edit' : 'Belum Di-edit'}</span>
+                  <span class="tag ${isVerifiedItem(it) ? 'sync-ok' : 'sync-pending'}">${isVerifiedItem(it) ? 'Terverifikasi' : 'Belum Lengkap'}</span>
                 </div>
                 <div class="product-dims">
                   📐 ${it.length || 0} × ${it.width || 0} × ${it.height || 0} cm • Qty: ${it.qty || 1}
@@ -1065,7 +1074,9 @@
       const metricCard = e.target.closest('.metric-card[data-filter]');
       if (metricCard) {
         const f = metricCard.dataset.filter;
-        $('#filter-condition').value = f === 'bagus' ? 'barang overall bagus' : '';
+        $('#filter-condition').value = '';
+        state.editFilterTab = f === 'service' ? 'unedited' : f === 'bagus' ? 'edited' : 'all';
+        $$('.edit-tab').forEach((b) => b.classList.toggle('active', b.dataset.editTab === state.editFilterTab));
         navigate('products');
         renderProducts();
       }
