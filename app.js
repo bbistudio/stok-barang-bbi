@@ -571,7 +571,9 @@
     }
   }
 
-  async function pullFromSheets(silent = false) {
+  let lastRemoteSignature = '';
+
+  async function pullFromSheets(silent = false, force = false) {
     if (!state.settings.gasUrl) return 0;
     try {
       let res = await fetch(`${state.settings.gasUrl}?t=${Date.now()}`, {
@@ -589,6 +591,12 @@
       if (!res.ok) return 0;
       const data = await res.json().catch(() => null);
       if (!data || !data.ok || !Array.isArray(data.items)) return 0;
+
+      const sig = data.items.map((it) => `${it.id}@${it.updatedAt || ''}`).join('|');
+      if (!force && sig === lastRemoteSignature) {
+        return 0;
+      }
+      lastRemoteSignature = sig;
 
       const localMap = new Map(state.items.map((it) => [it.id, it]));
       const remoteMap = new Map(data.items.map((it) => [it.id, it]));
@@ -647,7 +655,7 @@
         if (success) ok++;
       }
 
-      const pulled = await pullFromSheets(true);
+      const pulled = await pullFromSheets(true, !silent);
 
       if (pending.length > 0) {
         await BBIStockDB.addHistory({
@@ -1235,24 +1243,25 @@
     setupPWA();
     await reloadData();
 
+    const canAutoSync = () =>
+      state.settings.autoSync &&
+      state.settings.gasUrl &&
+      navigator.onLine &&
+      document.visibilityState === 'visible' &&
+      $('#item-modal').classList.contains('hidden');
+
     if (state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
       syncAllPending(true);
     }
     window.addEventListener('online', () => {
-      if (state.settings.autoSync && state.settings.gasUrl) {
-        syncAllPending(true);
-      }
+      if (canAutoSync()) syncAllPending(true);
     });
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
-        syncAllPending(true);
-      }
+      if (canAutoSync()) syncAllPending(true);
     });
     setInterval(() => {
-      if (document.visibilityState === 'visible' && state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
-        syncAllPending(true);
-      }
-    }, 5000);
+      if (canAutoSync()) syncAllPending(true);
+    }, 20000);
   }
 
   document.addEventListener('DOMContentLoaded', init);
