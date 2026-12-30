@@ -142,18 +142,22 @@
               <circle cx="11" cy="11" r="8"></circle>
               <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
             </svg>
-            <input type="search" id="search-input" placeholder="Cari kode, ID foto, kategori, kondisi..." />
+            <input type="search" id="search-input" placeholder="Cari kode, nama produk, ID foto, kategori..." />
           </div>
           <div class="filter-row">
             <select id="filter-category" aria-label="Filter Kategori">
               <option value="">Semua Kategori</option>
               <option value="chair">Chair</option>
+              <option value="bar chair">Bar Chair</option>
               <option value="sofa">Sofa</option>
               <option value="table">Table</option>
               <option value="side tbl">Side Tbl</option>
               <option value="coffee table">Coffee Table</option>
               <option value="sunbed">Sunbed</option>
               <option value="daybed">Daybed</option>
+              <option value="teak">Teak</option>
+              <option value="stand hanging">Stand Hanging</option>
+              <option value="hanging">Hanging</option>
               <option value="aksesoris">Aksesoris</option>
             </select>
             <select id="filter-type" aria-label="Filter Type">
@@ -384,6 +388,12 @@
           </div>
         </div>
 
+        <!-- Nama Produk -->
+        <div class="form-group">
+          <label for="field-product-name">Nama Produk</label>
+          <input type="text" id="field-product-name" placeholder="Contoh: Chair Rattan Classic" />
+        </div>
+
         <!-- Ukuran L x W x H -->
         <div class="form-group">
           <label>Ukuran Produk (L × W × H cm)</label>
@@ -408,12 +418,16 @@
           <label for="field-category">Kategori Produk *</label>
           <select id="field-category" required>
             <option value="chair">chair</option>
+            <option value="bar chair">bar chair</option>
             <option value="sofa">sofa</option>
             <option value="table">table</option>
             <option value="side tbl">side tbl</option>
             <option value="coffee table">coffee table</option>
             <option value="sunbed">sunbed</option>
             <option value="daybed">daybed</option>
+            <option value="teak">teak</option>
+            <option value="stand hanging">stand hanging</option>
+            <option value="hanging">hanging</option>
             <option value="aksesoris">aksesoris</option>
           </select>
         </div>
@@ -459,7 +473,11 @@
           </div>
           <div class="form-group">
             <label for="field-location">Lokasi / Rak</label>
-            <input type="text" id="field-location" placeholder="Gudang A / Rak 2" />
+            <input type="text" id="field-location" list="location-options" placeholder="bbi / showroom bbi" />
+            <datalist id="location-options">
+              <option value="bbi"></option>
+              <option value="showroom bbi"></option>
+            </datalist>
           </div>
         </div>
 

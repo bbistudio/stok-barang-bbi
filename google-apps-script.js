@@ -54,6 +54,7 @@ function doPost(e) {
         item.operator,
         item.createdAt,
         item.updatedAt,
+        item.productName || '',
       ];
 
       const existingRow = findRowById(sheet, item.id);
@@ -109,6 +110,7 @@ function getOrCreateSheet() {
       'Petugas',
       'Waktu Input',
       'Waktu Update',
+      'Nama Produk',
     ];
     sheet.appendRow(headers);
     sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#eff6ff');
@@ -156,7 +158,7 @@ function listAllItems() {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return { ok: true, items: [] };
 
-  const rows = sheet.getRange(2, 1, lastRow - 1, 18).getValues();
+  const rows = sheet.getRange(2, 1, lastRow - 1, 19).getValues();
   const items = rows
     .filter((r) => r[0])
     .map((r) => ({
@@ -164,6 +166,7 @@ function listAllItems() {
       photoId: String(r[1] || ''),
       photoUrl: String(r[3] || ''),
       manualCode: String(r[4] || ''),
+      productName: String(r[18] || ''),
       category: String(r[5] || 'chair'),
       type: String(r[6] || 'std product'),
       condition: String(r[7] || 'barang overall bagus'),

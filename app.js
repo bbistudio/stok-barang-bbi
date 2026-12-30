@@ -314,6 +314,7 @@
     $('#field-id').value = item.id;
     $('#field-manual-code').value = (item.manualCode || '').toUpperCase();
     $('#field-photo-id').value = codeToPhotoId(item.manualCode) || item.photoId || '';
+    $('#field-product-name').value = item.productName || '';
     $('#field-l').value = item.length ?? '';
     $('#field-w').value = item.width ?? '';
     $('#field-h').value = item.height ?? '';
@@ -374,6 +375,7 @@
         : condSelect;
 
     const manualCode = $('#field-manual-code').value.trim().toUpperCase();
+    const productName = $('#field-product-name').value.trim();
     const photoId = codeToPhotoId(manualCode) || generatePhotoId();
     const now = new Date().toISOString();
 
@@ -382,6 +384,7 @@
       photoId,
       photoUrl: existing?.photoUrl || '',
       manualCode,
+      productName,
       length: Number($('#field-l').value) || 0,
       width: Number($('#field-w').value) || 0,
       height: Number($('#field-h').value) || 0,
@@ -672,6 +675,7 @@
     const headers = [
       'ID Foto',
       'Kode Manual',
+      'Nama Produk',
       'Kategori',
       'Type',
       'Kondisi',
@@ -691,6 +695,7 @@
     const rows = state.items.map((it) => [
       it.photoId,
       it.manualCode,
+      it.productName || '',
       it.category,
       it.type,
       it.condition,
@@ -878,7 +883,7 @@
         }
       }
       if (q) {
-        const hay = `${it.manualCode} ${it.photoId} ${it.category} ${it.type} ${it.condition} ${it.location} ${it.notes}`.toLowerCase();
+        const hay = `${it.manualCode} ${it.productName || ''} ${it.photoId} ${it.category} ${it.type} ${it.condition} ${it.location} ${it.notes}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -913,6 +918,7 @@
                   <span class="tag ${syncClass}">${syncLabel}</span>
                 </div>
                 <div class="product-photo-id">${escapeHtml(codeToPhotoId(it.manualCode) || it.photoId)}</div>
+                ${it.productName ? `<div class="product-name" style="font-size:12px;font-weight:600;color:#334155;margin-top:2px;">${escapeHtml(it.productName)}</div>` : ''}
                 <div class="product-tags">
                   <span class="tag">${escapeHtml(it.category)}</span>
                   <span class="tag">${escapeHtml(it.type)}</span>
