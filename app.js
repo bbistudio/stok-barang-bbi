@@ -310,8 +310,8 @@
     $('#btn-delete-item').classList.remove('hidden');
 
     $('#field-id').value = item.id;
-    $('#field-photo-id').value = item.photoId || generatePhotoId();
-    $('#field-manual-code').value = item.manualCode || '';
+    $('#field-manual-code').value = (item.manualCode || '').toUpperCase();
+    $('#field-photo-id').value = codeToPhotoId(item.manualCode) || item.photoId || '';
     $('#field-l').value = item.length ?? '';
     $('#field-w').value = item.width ?? '';
     $('#field-h').value = item.height ?? '';
@@ -910,7 +910,7 @@
                   <span class="product-code">${escapeHtml(it.manualCode)}</span>
                   <span class="tag ${syncClass}">${syncLabel}</span>
                 </div>
-                <div class="product-photo-id">${escapeHtml(it.photoId)}</div>
+                <div class="product-photo-id">${escapeHtml(codeToPhotoId(it.manualCode) || it.photoId)}</div>
                 <div class="product-tags">
                   <span class="tag">${escapeHtml(it.category)}</span>
                   <span class="tag">${escapeHtml(it.type)}</span>
