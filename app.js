@@ -8,6 +8,7 @@
   'use strict';
 
   const SETTINGS_KEY = 'bbi_stok_settings_v1';
+  const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxK2WI8JlyEr2oxfHrRSrh6eqDlBhxpYwqpTbtsN8Nbx7d8pl6ndiCNlIe7mW7v38jd/exec';
 
   const state = {
     items: [],
@@ -15,7 +16,7 @@
     history: [],
     settings: {
       userName: 'Tim Gudang BBI',
-      gasUrl: '',
+      gasUrl: DEFAULT_GAS_URL,
       autoSync: true,
       syncPhoto: true,
     },
@@ -89,7 +90,11 @@
     try {
       const raw = localStorage.getItem(SETTINGS_KEY);
       if (raw) {
-        state.settings = { ...state.settings, ...JSON.parse(raw) };
+        const parsed = JSON.parse(raw);
+        state.settings = { ...state.settings, ...parsed };
+        if (!state.settings.gasUrl) {
+          state.settings.gasUrl = DEFAULT_GAS_URL;
+        }
       }
     } catch (_) {}
     applySettingsToUI();
