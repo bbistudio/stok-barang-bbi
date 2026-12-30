@@ -78,15 +78,25 @@
   }
 
   function resolvePhotoSrc(item) {
+    if (!item) return '';
     const localPhoto = state.photos.get(item.photoId);
     if (localPhoto?.dataUrl) return localPhoto.dataUrl;
     if (!item.photoUrl) return '';
-    // Convert drive.google.com/uc?export=view&id=... to lh3.googleusercontent.com/d/... for reliable mobile <img> loading
-    const m = item.photoUrl.match(/[?&]id=([^&]+)/);
-    if (m && item.photoUrl.includes('drive.google.com')) {
-      return `https://lh3.googleusercontent.com/d/${m[1]}`;
+    const m = item.photoUrl.match(/[?&]id=([^&]+)/) || item.photoUrl.match(/\/d\/([^/=]+)/);
+    if (m) {
+      return `https://lh3.googleusercontent.com/d/${m[1]}=w600`;
     }
     return item.photoUrl;
+  }
+
+  function resolvePhotoByHistory(h) {
+    if (h.photoId) {
+      const local = state.photos.get(h.photoId);
+      if (local?.dataUrl) return local.dataUrl;
+      const item = state.items.find((it) => it.photoId === h.photoId || it.id === h.itemId);
+      if (item) return resolvePhotoSrc(item);
+    }
+    return '';
   }
 
   function escapeHtml(str) {
@@ -544,7 +554,10 @@
     }
   }
 
+  let isSyncRunning = false;
+
   async function syncAllPending(silent = false) {
+    if (isSyncRunning) return;
     if (!state.settings.gasUrl) {
       if (!silent) {
         toast('Isi URL Google Apps Script di Pengaturan terlebih dahulu', 'error');
@@ -553,37 +566,42 @@
       return;
     }
 
-    const pending = state.items.filter((i) => i.syncStatus !== 'synced');
-    showProgress(true);
-    let ok = 0;
-    for (const item of pending) {
-      const success = await syncSingleItem(item, true);
-      if (success) ok++;
-    }
-
-    const pulled = await pullFromSheets(true);
-
-    if (pending.length > 0) {
-      await BBIStockDB.addHistory({
-        id: `hist_${Date.now()}`,
-        action: 'Sync Google Sheet',
-        itemId: '',
-        photoId: '',
-        manualCode: `${ok}/${pending.length} item`,
-        summary: `Sinkronisasi selesai (${ok} terkirim, ${pulled} masuk)`,
-        operator: state.settings.userName,
-        timestamp: new Date().toISOString(),
-      });
-      await reloadData();
-    }
-
-    showProgress(false);
-    if (!silent) {
-      if (pending.length === 0 && pulled === 0) {
-        toast('Semua data sudah tersinkronisasi', 'success');
-      } else {
-        toast(`Sync selesai: ${ok} terkirim, ${pulled} masuk`, ok === pending.length ? 'success' : 'error');
+    isSyncRunning = true;
+    try {
+      const pending = state.items.filter((i) => i.syncStatus !== 'synced');
+      if (!silent || pending.length > 0) showProgress(true);
+      let ok = 0;
+      for (const item of pending) {
+        const success = await syncSingleItem(item, true);
+        if (success) ok++;
       }
+
+      const pulled = await pullFromSheets(true);
+
+      if (pending.length > 0) {
+        await BBIStockDB.addHistory({
+          id: `hist_${Date.now()}`,
+          action: 'Sync Google Sheet',
+          itemId: '',
+          photoId: '',
+          manualCode: `${ok}/${pending.length} item`,
+          summary: `Sinkronisasi selesai (${ok} terkirim, ${pulled} masuk)`,
+          operator: state.settings.userName,
+          timestamp: new Date().toISOString(),
+        });
+        await reloadData();
+      }
+
+      if (!silent) {
+        if (pending.length === 0 && pulled === 0) {
+          toast('Semua data sudah tersinkronisasi', 'success');
+        } else {
+          toast(`Sync selesai: ${ok} terkirim, ${pulled} masuk`, ok === pending.length ? 'success' : 'error');
+        }
+      }
+    } finally {
+      isSyncRunning = false;
+      showProgress(false);
     }
   }
 
@@ -761,9 +779,9 @@
   }
 
   function renderHistoryRow(h) {
-    const photo = h.photoId ? state.photos.get(h.photoId) : null;
-    const thumbHtml = photo?.dataUrl
-      ? `<img class="activity-thumb" src="${photo.dataUrl}" alt="${escapeHtml(h.photoId)}" />`
+    const thumbSrc = resolvePhotoByHistory(h);
+    const thumbHtml = thumbSrc
+      ? `<img class="activity-thumb" src="${thumbSrc}" alt="${escapeHtml(h.photoId)}" loading="lazy" referrerpolicy="no-referrer" />`
       : `<div class="activity-thumb">📦</div>`;
 
     return `
@@ -826,7 +844,7 @@
       .map((it) => {
         const imgSrc = resolvePhotoSrc(it);
         const photoHtml = imgSrc
-          ? `<img class="product-photo" src="${imgSrc}" alt="${escapeHtml(it.photoId)}" data-lightbox="${escapeHtml(it.id)}" />`
+          ? `<img class="product-photo" src="${imgSrc}" alt="${escapeHtml(it.photoId)}" loading="lazy" referrerpolicy="no-referrer" data-lightbox="${escapeHtml(it.id)}" />`
           : `<div class="product-photo">No Foto</div>`;
 
         const condClass = it.condition === 'barang overall bagus' ? 'cond-good' : 'cond-warn';
@@ -1089,6 +1107,16 @@
         syncAllPending(true);
       }
     });
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
+        syncAllPending(true);
+      }
+    });
+    setInterval(() => {
+      if (document.visibilityState === 'visible' && state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
+        syncAllPending(true);
+      }
+    }, 30000);
   }
 
   document.addEventListener('DOMContentLoaded', init);
