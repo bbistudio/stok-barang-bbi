@@ -165,30 +165,29 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  // ---------- Image Compression (Max 1024px, JPEG 0.75) ----------
+  // ---------- Image Compression (Max 800px longest side, adaptive JPEG ~0.68) ----------
   async function compressImageFile(file) {
     const t0 = performance.now();
     showProgress(true);
+    const objUrl = URL.createObjectURL(file);
     try {
-      const dataUrl = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(reader.result);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-
       const img = await new Promise((resolve, reject) => {
         const image = new Image();
         image.onload = () => resolve(image);
         image.onerror = reject;
-        image.src = dataUrl;
+        image.src = objUrl;
       });
 
-      const maxWidth = 1024;
+      const maxDim = 800;
       let { width, height } = img;
-      if (width > maxWidth) {
-        height = Math.round((height * maxWidth) / width);
-        width = maxWidth;
+      if (width > maxDim || height > maxDim) {
+        if (width >= height) {
+          height = Math.round((height * maxDim) / width);
+          width = maxDim;
+        } else {
+          width = Math.round((width * maxDim) / height);
+          height = maxDim;
+        }
       }
 
       const canvas = document.createElement('canvas');
@@ -197,8 +196,17 @@
       const ctx = canvas.getContext('2d');
       ctx.drawImage(img, 0, 0, width, height);
 
-      const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.75);
-      const compressedSize = Math.round((compressedDataUrl.length * 3) / 4);
+      let quality = 0.68;
+      let compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+      let compressedSize = Math.round((compressedDataUrl.length * 3) / 4);
+
+      // Jika masih > 90 KB, turunkan kualitas sedikit agar upload/sync tetap ngebut
+      if (compressedSize > 90 * 1024) {
+        quality = 0.55;
+        compressedDataUrl = canvas.toDataURL('image/jpeg', quality);
+        compressedSize = Math.round((compressedDataUrl.length * 3) / 4);
+      }
+
       const ms = Math.round(performance.now() - t0);
 
       return {
@@ -208,6 +216,7 @@
         ms,
       };
     } finally {
+      URL.revokeObjectURL(objUrl);
       showProgress(false);
     }
   }
