@@ -73,6 +73,13 @@
     return `BBI-${yy}${mm}${dd}-${rand}`;
   }
 
+  function codeToPhotoId(code) {
+    return String(code || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[\/\\:*?"<>|]/g, '-');
+  }
+
   function generateId() {
     return `stk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   }
@@ -283,7 +290,7 @@
 
     $('#stock-form').reset();
     $('#field-id').value = '';
-    $('#field-photo-id').value = generatePhotoId();
+    $('#field-photo-id').value = '';
     $('#field-qty').value = 1;
     $('#manual-condition-wrap').classList.add('hidden');
     setPhotoPreview(null);
@@ -317,6 +324,7 @@
       'anyam ulang',
       'bongkar anyam',
       'frame tinggal coating',
+      'frame sudah tercoating',
       'service frame',
       'jadikan bahan owol²',
     ];
@@ -363,13 +371,15 @@
         ? ($('#field-condition-manual').value.trim() || 'manual input')
         : condSelect;
 
-    const photoId = $('#field-photo-id').value.trim() || generatePhotoId();
+    const manualCode = $('#field-manual-code').value.trim().toUpperCase();
+    const photoId = codeToPhotoId(manualCode) || generatePhotoId();
     const now = new Date().toISOString();
 
     const item = {
       id: existing ? existing.id : generateId(),
       photoId,
-      manualCode: $('#field-manual-code').value.trim(),
+      photoUrl: existing?.photoUrl || '',
+      manualCode,
       length: Number($('#field-l').value) || 0,
       width: Number($('#field-w').value) || 0,
       height: Number($('#field-h').value) || 0,
@@ -388,8 +398,16 @@
     showProgress(true);
     try {
       if (state.pendingPhoto) {
+        state.pendingPhoto.photoId = photoId;
         await BBIStockDB.savePhoto(state.pendingPhoto);
-        state.photos.set(state.pendingPhoto.photoId, state.pendingPhoto);
+        state.photos.set(photoId, state.pendingPhoto);
+      } else if (existing && existing.photoId && existing.photoId !== photoId) {
+        const oldPhoto = state.photos.get(existing.photoId);
+        if (oldPhoto) {
+          const movedPhoto = { ...oldPhoto, photoId, updatedAt: now };
+          await BBIStockDB.savePhoto(movedPhoto);
+          state.photos.set(photoId, movedPhoto);
+        }
       }
 
       await BBIStockDB.saveItem(item);
@@ -842,6 +860,7 @@
       'anyam ulang',
       'bongkar anyam',
       'frame tinggal coating',
+      'frame sudah tercoating',
       'service frame',
       'jadikan bahan owol²',
     ];
@@ -1000,6 +1019,13 @@
     // Photo inputs
     $('#input-camera').addEventListener('change', handlePhotoInput);
     $('#input-gallery').addEventListener('change', handlePhotoInput);
+
+    // Kode Manual auto-uppercase + preview ID Foto mengikuti Kode Manual
+    $('#field-manual-code').addEventListener('input', (e) => {
+      const upper = e.target.value.toUpperCase();
+      if (e.target.value !== upper) e.target.value = upper;
+      $('#field-photo-id').value = codeToPhotoId(upper);
+    });
 
     // Condition manual input toggle
     $('#field-condition').addEventListener('change', (e) => {

@@ -171,6 +171,7 @@
               <option value="anyam ulang">Anyam Ulang</option>
               <option value="bongkar anyam">Bongkar Anyam</option>
               <option value="frame tinggal coating">Frame Tinggal Coating</option>
+              <option value="frame sudah tercoating">Frame Sudah Tercoating</option>
               <option value="service frame">Service Frame</option>
               <option value="jadikan bahan owol²">Jadikan Bahan Owol²</option>
               <option value="manual">Manual Input</option>
@@ -374,12 +375,12 @@
         <!-- ID Foto Otomatis & Kode Manual -->
         <div class="form-row-2">
           <div class="form-group">
-            <label for="field-photo-id">ID Foto (Otomatis)</label>
-            <input type="text" id="field-photo-id" readonly class="input-readonly" />
+            <label for="field-photo-id">ID Foto (Ikut Kode Manual)</label>
+            <input type="text" id="field-photo-id" readonly class="input-readonly" placeholder="Otomatis dari Kode" />
           </div>
           <div class="form-group">
             <label for="field-manual-code">Kode Manual *</label>
-            <input type="text" id="field-manual-code" placeholder="Contoh: FRM-042" required />
+            <input type="text" id="field-manual-code" placeholder="CONTOH: FRM-042" style="text-transform: uppercase;" autocapitalize="characters" required />
           </div>
         </div>
 
@@ -438,6 +439,7 @@
             <option value="anyam ulang">anyam ulang</option>
             <option value="bongkar anyam">bongkar anyam</option>
             <option value="frame tinggal coating">frame tinggal coating</option>
+            <option value="frame sudah tercoating">frame sudah tercoating</option>
             <option value="service frame">service frame</option>
             <option value="jadikan bahan owol²">jadikan bahan owol²</option>
             <option value="manual input">manual input</option>
