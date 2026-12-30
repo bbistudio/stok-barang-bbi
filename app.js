@@ -940,10 +940,51 @@
     });
   }
 
+  // ---------- PWA & Service Worker ----------
+  let deferredPrompt = null;
+
+  function setupPWA() {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch((err) => {
+        console.warn('SW registration failed:', err);
+      });
+    }
+
+    const installBtn = $('#btn-install-pwa');
+    const installHint = $('#pwa-install-hint');
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      if (installBtn) installBtn.classList.remove('hidden');
+    });
+
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (!deferredPrompt) return;
+        deferredPrompt.prompt();
+        const { outcome } = await deferredPrompt.userChoice;
+        deferredPrompt = null;
+        if (outcome === 'accepted') {
+          installBtn.classList.add('hidden');
+          if (installHint) installHint.textContent = 'Aplikasi berhasil di-install di perangkat Anda!';
+          toast('Aplikasi Stok BBI terpasang!', 'success');
+        }
+      });
+    }
+
+    window.addEventListener('appinstalled', () => {
+      deferredPrompt = null;
+      if (installBtn) installBtn.classList.add('hidden');
+      if (installHint) installHint.textContent = 'Aplikasi sudah terpasang di perangkat ini.';
+    });
+  }
+
   // ---------- Init ----------
   async function init() {
     loadSettings();
     bindEvents();
+    setupPWA();
     await reloadData();
   }
 

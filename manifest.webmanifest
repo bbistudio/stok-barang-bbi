@@ -1,0 +1,25 @@
+{
+  "name": "PRODUK STOK BBI",
+  "short_name": "Stok BBI",
+  "description": "Aplikasi pendata stok barang dan frame BBI dengan kamera terkompresi dan auto-sync Google Spreadsheet.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f7fb",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

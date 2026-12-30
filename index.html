@@ -4,8 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#2563EB" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="description" content="PRODUK STOK BBI - Aplikasi pendata stok barang dan frame ringan, cepat, dengan kompresi foto otomatis dan sinkronisasi Google Spreadsheet." />
   <title>PRODUK STOK BBI — Pendata Stok & Frame</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
+  <link rel="apple-touch-icon" href="icons/icon-192.png" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -246,6 +252,15 @@
               <li>Salin URL Web App yang muncul, lalu tempel di kolom di atas.</li>
             </ol>
           </details>
+        </div>
+
+        <div class="section-card">
+          <h2 class="card-title">Install di Android (PWA)</h2>
+          <p class="helper-text">Pasang aplikasi ini ke layar utama HP Android agar berjalan layar penuh seperti aplikasi native dan tetap bisa dipakai saat offline.</p>
+          <button id="btn-install-pwa" class="btn-primary full-width hidden">📲 Install Aplikasi ke Android</button>
+          <p id="pwa-install-hint" class="helper-text" style="margin-top:8px;margin-bottom:0;">
+            Jika tombol belum muncul: buka lewat <strong>Chrome Android</strong> → ketuk menu <strong>⋮</strong> → pilih <strong>Tambahkan ke layar utama / Install app</strong>.
+          </p>
         </div>
 
         <div class="section-card">
