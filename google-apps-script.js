@@ -76,9 +76,8 @@ function doPost(e) {
 
 function getOrCreateSheet() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = ss.getSheetByName(SHEET_NAME);
-  if (!sheet) {
-    sheet = ss.insertSheet(SHEET_NAME);
+  const sheet = ss.getSheets()[0] || ss.insertSheet(SHEET_NAME);
+  if (sheet.getLastRow() === 0) {
     const headers = [
       'ID Sistem',
       'ID Foto',
