@@ -13,6 +13,9 @@ function doGet() {
 
 function doPost(e) {
   try {
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonResponse({ ok: true, message: 'Web App aktif. Gunakan URL Deploy, bukan tombol Run.' });
+    }
     const body = JSON.parse(e.postData.contents || '{}');
 
     if (body.action === 'ping') {
