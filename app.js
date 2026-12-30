@@ -1,0 +1,946 @@
+/**
+ * app.js — PRODUK STOK BBI
+ * Lightweight, fast stock & frame inventory app with auto-compressed camera photos,
+ * auto ID Foto linking, Google Sheets auto-sync, CSV export, and activity history.
+ */
+
+(() => {
+  'use strict';
+
+  const SETTINGS_KEY = 'bbi_stok_settings_v1';
+
+  const state = {
+    items: [],
+    photos: new Map(),
+    history: [],
+    settings: {
+      userName: 'Tim Gudang BBI',
+      gasUrl: '',
+      autoSync: true,
+      syncPhoto: true,
+    },
+    editingId: null,
+    pendingPhoto: null, // { photoId, dataUrl, originalSize, compressedSize }
+    activeView: 'home',
+  };
+
+  // ---------- DOM Helpers ----------
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+
+  function showProgress(active) {
+    const el = $('#top-progress');
+    if (active) el.classList.add('active');
+    else el.classList.remove('active');
+  }
+
+  function toast(message, type = 'info', duration = 2600) {
+    const container = $('#toast-container');
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transform = 'translateY(-6px)';
+      el.style.transition = 'all 0.18s ease';
+      setTimeout(() => el.remove(), 200);
+    }, duration);
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes) return '0 KB';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function formatTimeAgo(iso) {
+    const diff = Math.floor((Date.now() - new Date(iso).getTime()) / 1000);
+    if (diff < 60) return 'Baru saja';
+    if (diff < 3600) return `${Math.floor(diff / 60)} mnt lalu`;
+    if (diff < 86400) return `${Math.floor(diff / 3600)} jam lalu`;
+    return new Date(iso).toLocaleDateString('id-ID', { day: '2-digit', month: 'short' });
+  }
+
+  function generatePhotoId() {
+    const now = new Date();
+    const yy = String(now.getFullYear()).slice(-2);
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const rand = Math.random().toString(36).substring(2, 6).toUpperCase();
+    return `BBI-${yy}${mm}${dd}-${rand}`;
+  }
+
+  function generateId() {
+    return `stk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // ---------- Settings ----------
+  function loadSettings() {
+    try {
+      const raw = localStorage.getItem(SETTINGS_KEY);
+      if (raw) {
+        state.settings = { ...state.settings, ...JSON.parse(raw) };
+      }
+    } catch (_) {}
+    applySettingsToUI();
+  }
+
+  function saveSettings() {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+    applySettingsToUI();
+  }
+
+  function applySettingsToUI() {
+    const name = state.settings.userName || 'Tim Gudang BBI';
+    $('#user-display-name').textContent = name;
+    $('#setting-user-name').value = name;
+    $('#setting-gas-url').value = state.settings.gasUrl || '';
+    $('#setting-autosync').checked = !!state.settings.autoSync;
+    $('#setting-sync-photo').checked = !!state.settings.syncPhoto;
+
+    const initials = name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0].toUpperCase())
+      .join('');
+    $('#avatar-initials').textContent = initials || 'BB';
+
+    const pill = $('#sync-pill');
+    if (state.settings.gasUrl) {
+      pill.textContent = state.settings.autoSync ? 'Auto-Sync' : 'Siap Sync';
+      pill.className = 'sync-pill online';
+    } else {
+      pill.textContent = 'Lokal';
+      pill.className = 'sync-pill offline';
+    }
+  }
+
+  // ---------- Navigation ----------
+  function navigate(viewName) {
+    state.activeView = viewName;
+    $$('.view').forEach((v) => v.classList.remove('active'));
+    $(`#view-${viewName}`).classList.add('active');
+
+    $$('.nav-item').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.nav === viewName);
+    });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  // ---------- Image Compression (Max 1024px, JPEG 0.75) ----------
+  async function compressImageFile(file) {
+    const t0 = performance.now();
+    showProgress(true);
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+
+      const img = await new Promise((resolve, reject) => {
+        const image = new Image();
+        image.onload = () => resolve(image);
+        image.onerror = reject;
+        image.src = dataUrl;
+      });
+
+      const maxWidth = 1024;
+      let { width, height } = img;
+      if (width > maxWidth) {
+        height = Math.round((height * maxWidth) / width);
+        width = maxWidth;
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0, width, height);
+
+      const compressedDataUrl = canvas.toDataURL('image/jpeg', 0.75);
+      const compressedSize = Math.round((compressedDataUrl.length * 3) / 4);
+      const ms = Math.round(performance.now() - t0);
+
+      return {
+        dataUrl: compressedDataUrl,
+        originalSize: file.size,
+        compressedSize,
+        ms,
+      };
+    } finally {
+      showProgress(false);
+    }
+  }
+
+  async function handlePhotoInput(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+
+    try {
+      const result = await compressImageFile(file);
+      const photoId = $('#field-photo-id').value || generatePhotoId();
+      $('#field-photo-id').value = photoId;
+
+      state.pendingPhoto = {
+        photoId,
+        dataUrl: result.dataUrl,
+        originalSize: result.originalSize,
+        compressedSize: result.compressedSize,
+        updatedAt: new Date().toISOString(),
+      };
+
+      setPhotoPreview(result.dataUrl, `${formatBytes(result.originalSize)} → ${formatBytes(result.compressedSize)} (${result.ms}ms)`);
+      toast(`Foto terkompresi ${formatBytes(result.compressedSize)} dalam ${result.ms}ms`, 'success');
+    } catch (err) {
+      console.error(err);
+      toast('Gagal memproses foto', 'error');
+    }
+  }
+
+  function setPhotoPreview(dataUrl, badgeText = '') {
+    const img = $('#photo-preview');
+    const placeholder = $('#photo-placeholder');
+    const badge = $('#compress-badge');
+    const wrap = $('#photo-preview-wrap');
+
+    if (dataUrl) {
+      img.src = dataUrl;
+      img.classList.remove('hidden');
+      placeholder.classList.add('hidden');
+      wrap.classList.remove('empty');
+      if (badgeText) {
+        badge.textContent = badgeText;
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    } else {
+      img.src = '';
+      img.classList.add('hidden');
+      placeholder.classList.remove('hidden');
+      wrap.classList.add('empty');
+      badge.classList.add('hidden');
+    }
+  }
+
+  // ---------- Modal Add / Edit (Revisi) ----------
+  function openModalForNew() {
+    state.editingId = null;
+    state.pendingPhoto = null;
+    $('#modal-title').textContent = 'Input Stok Baru';
+    $('#btn-submit-item').textContent = 'Simpan Stok';
+    $('#btn-delete-item').classList.add('hidden');
+
+    $('#stock-form').reset();
+    $('#field-id').value = '';
+    $('#field-photo-id').value = generatePhotoId();
+    $('#field-qty').value = 1;
+    $('#manual-condition-wrap').classList.add('hidden');
+    setPhotoPreview(null);
+
+    $('#item-modal').classList.remove('hidden');
+  }
+
+  function openModalForEdit(itemId) {
+    const item = state.items.find((x) => x.id === itemId);
+    if (!item) return;
+
+    state.editingId = item.id;
+    state.pendingPhoto = null;
+
+    $('#modal-title').textContent = `Revisi Stok — ${item.manualCode}`;
+    $('#btn-submit-item').textContent = 'Simpan Revisi';
+    $('#btn-delete-item').classList.remove('hidden');
+
+    $('#field-id').value = item.id;
+    $('#field-photo-id').value = item.photoId || generatePhotoId();
+    $('#field-manual-code').value = item.manualCode || '';
+    $('#field-l').value = item.length ?? '';
+    $('#field-w').value = item.width ?? '';
+    $('#field-h').value = item.height ?? '';
+    $('#field-category').value = item.category || 'chair';
+    $('#field-type').value = item.type || 'std product';
+
+    const standardConditions = [
+      'barang overall bagus',
+      'perlu service anyam',
+      'anyam ulang',
+      'bongkar anyam',
+      'frame tinggal coating',
+      'service frame',
+      'jadikan bahan owol²',
+    ];
+
+    if (standardConditions.includes(item.condition)) {
+      $('#field-condition').value = item.condition;
+      $('#manual-condition-wrap').classList.add('hidden');
+      $('#field-condition-manual').value = '';
+    } else {
+      $('#field-condition').value = 'manual input';
+      $('#manual-condition-wrap').classList.remove('hidden');
+      $('#field-condition-manual').value = item.condition || '';
+    }
+
+    $('#field-qty').value = item.qty || 1;
+    $('#field-location').value = item.location || '';
+    $('#field-notes').value = item.notes || '';
+
+    const photo = state.photos.get(item.photoId);
+    if (photo?.dataUrl) {
+      setPhotoPreview(photo.dataUrl, `ID: ${item.photoId} (${formatBytes(photo.compressedSize)})`);
+    } else {
+      setPhotoPreview(null);
+    }
+
+    $('#item-modal').classList.remove('hidden');
+  }
+
+  function closeModal() {
+    $('#item-modal').classList.add('hidden');
+  }
+
+  async function handleFormSubmit(e) {
+    e.preventDefault();
+    const isEdit = Boolean(state.editingId);
+    const existing = isEdit ? state.items.find((x) => x.id === state.editingId) : null;
+
+    const condSelect = $('#field-condition').value;
+    const conditionValue =
+      condSelect === 'manual input'
+        ? ($('#field-condition-manual').value.trim() || 'manual input')
+        : condSelect;
+
+    const photoId = $('#field-photo-id').value.trim() || generatePhotoId();
+    const now = new Date().toISOString();
+
+    const item = {
+      id: existing ? existing.id : generateId(),
+      photoId,
+      manualCode: $('#field-manual-code').value.trim(),
+      length: Number($('#field-l').value) || 0,
+      width: Number($('#field-w').value) || 0,
+      height: Number($('#field-h').value) || 0,
+      category: $('#field-category').value,
+      type: $('#field-type').value,
+      condition: conditionValue,
+      qty: Math.max(1, Number($('#field-qty').value) || 1),
+      location: $('#field-location').value.trim(),
+      notes: $('#field-notes').value.trim(),
+      operator: state.settings.userName || 'Tim Gudang BBI',
+      createdAt: existing ? existing.createdAt : now,
+      updatedAt: now,
+      syncStatus: 'pending',
+    };
+
+    showProgress(true);
+    try {
+      if (state.pendingPhoto) {
+        await BBIStockDB.savePhoto(state.pendingPhoto);
+        state.photos.set(state.pendingPhoto.photoId, state.pendingPhoto);
+      }
+
+      await BBIStockDB.saveItem(item);
+
+      const histEntry = {
+        id: `hist_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        action: isEdit ? 'Revisi Stok' : 'Input Baru',
+        itemId: item.id,
+        photoId: item.photoId,
+        manualCode: item.manualCode,
+        summary: `${item.category} • ${item.condition} (${item.length}×${item.width}×${item.height} cm)`,
+        operator: item.operator,
+        timestamp: now,
+      };
+      await BBIStockDB.addHistory(histEntry);
+
+      await reloadData();
+      closeModal();
+      toast(isEdit ? `Revisi ${item.manualCode} tersimpan` : `Stok ${item.manualCode} tersimpan`, 'success');
+
+      if (state.settings.autoSync && state.settings.gasUrl) {
+        syncSingleItem(item);
+      }
+    } catch (err) {
+      console.error(err);
+      toast('Gagal menyimpan data', 'error');
+    } finally {
+      showProgress(false);
+    }
+  }
+
+  async function handleDeleteItem() {
+    if (!state.editingId) return;
+    const item = state.items.find((x) => x.id === state.editingId);
+    if (!item) return;
+
+    if (!confirm(`Hapus stok "${item.manualCode}" (${item.photoId})?`)) return;
+
+    showProgress(true);
+    try {
+      await BBIStockDB.deleteItem(item.id);
+      if (item.photoId) await BBIStockDB.deletePhoto(item.photoId);
+
+      await BBIStockDB.addHistory({
+        id: `hist_${Date.now()}`,
+        action: 'Hapus Stok',
+        itemId: item.id,
+        photoId: item.photoId,
+        manualCode: item.manualCode,
+        summary: `${item.category} dihapus dari daftar`,
+        operator: state.settings.userName,
+        timestamp: new Date().toISOString(),
+      });
+
+      await reloadData();
+      closeModal();
+      toast(`Stok ${item.manualCode} dihapus`, 'info');
+    } finally {
+      showProgress(false);
+    }
+  }
+
+  // ---------- Google Spreadsheet Auto-Sync ----------
+  async function syncSingleItem(item, silent = false) {
+    if (!state.settings.gasUrl) return false;
+    const pill = $('#sync-pill');
+    const iconSync = $('#icon-sync');
+    pill.textContent = 'Syncing...';
+    pill.className = 'sync-pill syncing';
+    iconSync.classList.add('spin');
+    showProgress(true);
+
+    try {
+      const photo = state.settings.syncPhoto ? state.photos.get(item.photoId) : null;
+      const payload = {
+        action: 'upsert',
+        item: {
+          ...item,
+          dimensions: `${item.length}x${item.width}x${item.height}`,
+          photoDataUrl: photo?.dataUrl || '',
+        },
+      };
+
+      const res = await fetch(state.settings.gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      item.syncStatus = 'synced';
+      await BBIStockDB.saveItem(item);
+      await reloadData();
+      if (!silent) toast(`Tersinkron ke Google Sheet: ${item.manualCode}`, 'success');
+      return true;
+    } catch (err) {
+      console.error('Sync error:', err);
+      item.syncStatus = 'error';
+      await BBIStockDB.saveItem(item);
+      await reloadData();
+      pill.textContent = 'Sync Error';
+      pill.className = 'sync-pill error';
+      if (!silent) toast('Gagal sync ke Google Sheet (cek URL Web App)', 'error');
+      return false;
+    } finally {
+      iconSync.classList.remove('spin');
+      showProgress(false);
+      applySettingsToUI();
+    }
+  }
+
+  async function syncAllPending() {
+    if (!state.settings.gasUrl) {
+      toast('Isi URL Google Apps Script di Pengaturan terlebih dahulu', 'error');
+      navigate('settings');
+      return;
+    }
+
+    const pending = state.items.filter((i) => i.syncStatus !== 'synced');
+    if (pending.length === 0) {
+      toast('Semua data sudah tersinkronisasi', 'success');
+      return;
+    }
+
+    showProgress(true);
+    let ok = 0;
+    for (const item of pending) {
+      const success = await syncSingleItem(item, true);
+      if (success) ok++;
+    }
+
+    await BBIStockDB.addHistory({
+      id: `hist_${Date.now()}`,
+      action: 'Sync Google Sheet',
+      itemId: '',
+      photoId: '',
+      manualCode: `${ok}/${pending.length} item`,
+      summary: `Sinkronisasi massal selesai (${ok} berhasil)`,
+      operator: state.settings.userName,
+      timestamp: new Date().toISOString(),
+    });
+    await reloadData();
+    showProgress(false);
+    toast(`Sinkronisasi selesai: ${ok}/${pending.length} item berhasil`, ok === pending.length ? 'success' : 'error');
+  }
+
+  // ---------- CSV Export & JSON Backup ----------
+  function csvCell(val) {
+    const s = String(val ?? '').replace(/"/g, '""');
+    return `"${s}"`;
+  }
+
+  async function exportCSV() {
+    if (state.items.length === 0) {
+      toast('Belum ada data stok untuk di-export', 'info');
+      return;
+    }
+    showProgress(true);
+
+    const headers = [
+      'ID Foto',
+      'Kode Manual',
+      'Kategori',
+      'Type',
+      'Kondisi',
+      'L (cm)',
+      'W (cm)',
+      'H (cm)',
+      'Ukuran LxWxH',
+      'Qty',
+      'Lokasi',
+      'Catatan',
+      'Petugas',
+      'Waktu Input',
+      'Waktu Update',
+      'Status Sync',
+    ];
+
+    const rows = state.items.map((it) => [
+      it.photoId,
+      it.manualCode,
+      it.category,
+      it.type,
+      it.condition,
+      it.length,
+      it.width,
+      it.height,
+      `${it.length}x${it.width}x${it.height}`,
+      it.qty,
+      it.location,
+      it.notes,
+      it.operator,
+      it.createdAt,
+      it.updatedAt,
+      it.syncStatus,
+    ]);
+
+    const csvContent =
+      '\uFEFF' +
+      [headers, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    const dateStr = new Date().toISOString().slice(0, 10);
+    a.href = url;
+    a.download = `stok-bbi-${dateStr}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+
+    await BBIStockDB.addHistory({
+      id: `hist_${Date.now()}`,
+      action: 'Export CSV',
+      itemId: '',
+      photoId: '',
+      manualCode: `${state.items.length} baris`,
+      summary: `Download file stok-bbi-${dateStr}.csv`,
+      operator: state.settings.userName,
+      timestamp: new Date().toISOString(),
+    });
+    await reloadData();
+
+    setTimeout(() => showProgress(false), 350);
+    toast(`Export CSV berhasil (${state.items.length} item)`, 'success');
+  }
+
+  async function backupJSON() {
+    showProgress(true);
+    try {
+      const data = await BBIStockDB.exportAllData();
+      const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `backup-stok-bbi-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      toast('Backup JSON + Foto berhasil diunduh', 'success');
+    } finally {
+      showProgress(false);
+    }
+  }
+
+  async function restoreJSON(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    e.target.value = '';
+    showProgress(true);
+    try {
+      const text = await file.text();
+      const payload = JSON.parse(text);
+      await BBIStockDB.importAllData(payload);
+      await reloadData();
+      toast(`Restore berhasil (${payload.items?.length || 0} produk)`, 'success');
+    } catch (err) {
+      console.error(err);
+      toast('File backup JSON tidak valid', 'error');
+    } finally {
+      showProgress(false);
+    }
+  }
+
+  // ---------- Rendering ----------
+  function renderHome() {
+    const total = state.items.length;
+    const good = state.items.filter((i) => i.condition === 'barang overall bagus').length;
+    const service = total - good;
+
+    $('#stat-total').textContent = total;
+    $('#stat-good').textContent = good;
+    $('#stat-service').textContent = service;
+
+    const pendingCount = state.items.filter((i) => i.syncStatus !== 'synced').length;
+    const badge = $('#pending-badge');
+    if (pendingCount > 0) {
+      badge.textContent = pendingCount;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+
+    // Recent Activity (top 5)
+    const recentContainer = $('#home-recent-list');
+    const recent = state.history.slice(0, 5);
+    if (recent.length === 0) {
+      recentContainer.innerHTML = '<div class="empty-state-mini">Belum ada aktivitas input stok.</div>';
+    } else {
+      recentContainer.innerHTML = recent
+        .map((h) => renderHistoryRow(h))
+        .join('');
+    }
+
+    // Category Chart
+    $('#chart-total-label').textContent = `${total} item`;
+    const chartEl = $('#category-chart');
+    if (total === 0) {
+      chartEl.innerHTML = '<div class="empty-state-mini">Tambahkan stok untuk melihat grafik kategori.</div>';
+    } else {
+      const counts = {};
+      for (const item of state.items) {
+        counts[item.category] = (counts[item.category] || 0) + 1;
+      }
+      const sorted = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+      const maxVal = sorted[0][1] || 1;
+      chartEl.innerHTML = sorted
+        .map(([cat, count]) => {
+          const pct = Math.round((count / maxVal) * 100);
+          return `
+            <div class="chart-row">
+              <div class="chart-label">${escapeHtml(cat)}</div>
+              <div class="chart-track"><div class="chart-fill" style="width:${pct}%"></div></div>
+              <div class="chart-count">${count}</div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+  }
+
+  function renderHistoryRow(h) {
+    const photo = h.photoId ? state.photos.get(h.photoId) : null;
+    const thumbHtml = photo?.dataUrl
+      ? `<img class="activity-thumb" src="${photo.dataUrl}" alt="${escapeHtml(h.photoId)}" />`
+      : `<div class="activity-thumb">📦</div>`;
+
+    return `
+      <div class="activity-item" data-item-id="${escapeHtml(h.itemId || '')}">
+        ${thumbHtml}
+        <div class="activity-info">
+          <div class="activity-title">${escapeHtml(h.action)} — ${escapeHtml(h.manualCode || '-')}</div>
+          <div class="activity-sub">${escapeHtml(h.summary)}</div>
+        </div>
+        <div class="activity-time">
+          <div>${formatTimeAgo(h.timestamp)}</div>
+          <div>${escapeHtml(h.operator || '')}</div>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderProducts() {
+    const q = $('#search-input').value.trim().toLowerCase();
+    const cat = $('#filter-category').value;
+    const typ = $('#filter-type').value;
+    const cond = $('#filter-condition').value;
+
+    const standardConditions = [
+      'barang overall bagus',
+      'perlu service anyam',
+      'anyam ulang',
+      'bongkar anyam',
+      'frame tinggal coating',
+      'service frame',
+      'jadikan bahan owol²',
+    ];
+
+    const filtered = state.items.filter((it) => {
+      if (cat && it.category !== cat) return false;
+      if (typ && it.type !== typ) return false;
+      if (cond) {
+        if (cond === 'manual') {
+          if (standardConditions.includes(it.condition)) return false;
+        } else if (it.condition !== cond) {
+          return false;
+        }
+      }
+      if (q) {
+        const hay = `${it.manualCode} ${it.photoId} ${it.category} ${it.type} ${it.condition} ${it.location} ${it.notes}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    $('#products-count').textContent = `${filtered.length} produk`;
+    const listEl = $('#products-list');
+
+    if (filtered.length === 0) {
+      listEl.innerHTML = '<div class="section-card empty-state-mini">Tidak ada produk yang cocok.</div>';
+      return;
+    }
+
+    listEl.innerHTML = filtered
+      .map((it) => {
+        const photo = state.photos.get(it.photoId);
+        const photoHtml = photo?.dataUrl
+          ? `<img class="product-photo" src="${photo.dataUrl}" alt="${escapeHtml(it.photoId)}" data-lightbox="${escapeHtml(it.id)}" />`
+          : `<div class="product-photo">No Foto</div>`;
+
+        const condClass = it.condition === 'barang overall bagus' ? 'cond-good' : 'cond-warn';
+        const syncClass = it.syncStatus === 'synced' ? 'sync-ok' : 'sync-pending';
+        const syncLabel = it.syncStatus === 'synced' ? 'Synced' : 'Pending';
+
+        return `
+          <article class="product-card">
+            ${photoHtml}
+            <div class="product-body">
+              <div>
+                <div class="product-top">
+                  <span class="product-code">${escapeHtml(it.manualCode)}</span>
+                  <span class="tag ${syncClass}">${syncLabel}</span>
+                </div>
+                <div class="product-photo-id">${escapeHtml(it.photoId)}</div>
+                <div class="product-tags">
+                  <span class="tag">${escapeHtml(it.category)}</span>
+                  <span class="tag">${escapeHtml(it.type)}</span>
+                  <span class="tag ${condClass}">${escapeHtml(it.condition)}</span>
+                </div>
+                <div class="product-dims">
+                  📐 ${it.length || 0} × ${it.width || 0} × ${it.height || 0} cm • Qty: ${it.qty || 1}
+                  ${it.location ? ` • 📍 ${escapeHtml(it.location)}` : ''}
+                </div>
+              </div>
+              <div class="product-actions">
+                <span class="activity-time">${formatTimeAgo(it.updatedAt)}</span>
+                <button class="btn-edit-sm" data-edit="${escapeHtml(it.id)}">Edit / Revisi</button>
+              </div>
+            </div>
+          </article>
+        `;
+      })
+      .join('');
+  }
+
+  function renderHistory() {
+    const container = $('#full-history-list');
+    if (state.history.length === 0) {
+      container.innerHTML = '<div class="empty-state-mini">Belum ada riwayat pengerjaan.</div>';
+      return;
+    }
+    container.innerHTML = state.history.map((h) => renderHistoryRow(h)).join('');
+  }
+
+  function openLightbox(itemId) {
+    const item = state.items.find((x) => x.id === itemId);
+    if (!item) return;
+    const photo = state.photos.get(item.photoId);
+    if (!photo?.dataUrl) return;
+
+    $('#lightbox-title').textContent = `${item.manualCode} (${item.photoId})`;
+    $('#lightbox-img').src = photo.dataUrl;
+    $('#lightbox-meta').textContent = `${item.category} • ${item.type} • ${item.condition} • ${item.length}×${item.width}×${item.height} cm`;
+    $('#lightbox-modal').classList.remove('hidden');
+  }
+
+  async function reloadData() {
+    const [items, photos, history] = await Promise.all([
+      BBIStockDB.getAllItems(),
+      BBIStockDB.getAllPhotosMap(),
+      BBIStockDB.getAllHistory(),
+    ]);
+    state.items = items;
+    state.photos = photos;
+    state.history = history;
+
+    renderHome();
+    renderProducts();
+    renderHistory();
+  }
+
+  // ---------- Event Listeners ----------
+  function bindEvents() {
+    // Bottom nav & quick links
+    document.addEventListener('click', (e) => {
+      const navBtn = e.target.closest('[data-nav]');
+      if (navBtn) {
+        navigate(navBtn.dataset.nav);
+        return;
+      }
+
+      const editBtn = e.target.closest('[data-edit]');
+      if (editBtn) {
+        openModalForEdit(editBtn.dataset.edit);
+        return;
+      }
+
+      const lbEl = e.target.closest('[data-lightbox]');
+      if (lbEl) {
+        openLightbox(lbEl.dataset.lightbox);
+        return;
+      }
+
+      const actItem = e.target.closest('.activity-item[data-item-id]');
+      if (actItem && actItem.dataset.itemId) {
+        openModalForEdit(actItem.dataset.itemId);
+        return;
+      }
+
+      const metricCard = e.target.closest('.metric-card[data-filter]');
+      if (metricCard) {
+        const f = metricCard.dataset.filter;
+        $('#filter-condition').value = f === 'bagus' ? 'barang overall bagus' : '';
+        navigate('products');
+        renderProducts();
+      }
+    });
+
+    $('#btn-fab-add').addEventListener('click', openModalForNew);
+    $('#btn-hero-add').addEventListener('click', openModalForNew);
+    $('#btn-close-modal').addEventListener('click', closeModal);
+    $('#btn-close-lightbox').addEventListener('click', () => $('#lightbox-modal').classList.add('hidden'));
+    $('#lightbox-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'lightbox-modal') $('#lightbox-modal').classList.add('hidden');
+    });
+
+    $('#btn-profile').addEventListener('click', () => navigate('settings'));
+    $('#btn-quick-menu').addEventListener('click', () => navigate('products'));
+
+    // Photo inputs
+    $('#input-camera').addEventListener('change', handlePhotoInput);
+    $('#input-gallery').addEventListener('change', handlePhotoInput);
+
+    // Condition manual input toggle
+    $('#field-condition').addEventListener('change', (e) => {
+      const isManual = e.target.value === 'manual input';
+      $('#manual-condition-wrap').classList.toggle('hidden', !isManual);
+      $('#field-condition-manual').required = isManual;
+    });
+
+    // Form submit & delete
+    $('#stock-form').addEventListener('submit', handleFormSubmit);
+    $('#btn-delete-item').addEventListener('click', handleDeleteItem);
+
+    // Search & Filters
+    $('#search-input').addEventListener('input', renderProducts);
+    $('#filter-category').addEventListener('change', renderProducts);
+    $('#filter-type').addEventListener('change', renderProducts);
+    $('#filter-condition').addEventListener('change', renderProducts);
+
+    // Sync & Export
+    $('#btn-sync-now').addEventListener('click', syncAllPending);
+    $('#btn-sync-all').addEventListener('click', syncAllPending);
+    $('#btn-export-top').addEventListener('click', exportCSV);
+    $('#btn-export-products').addEventListener('click', exportCSV);
+    $('#btn-export-csv-settings').addEventListener('click', exportCSV);
+    $('#btn-backup-json').addEventListener('click', backupJSON);
+    $('#input-restore-json').addEventListener('change', restoreJSON);
+
+    // Settings
+    $('#btn-save-profile').addEventListener('click', () => {
+      state.settings.userName = $('#setting-user-name').value.trim() || 'Tim Gudang BBI';
+      saveSettings();
+      toast('Nama petugas disimpan', 'success');
+    });
+
+    $('#btn-save-sync').addEventListener('click', async () => {
+      state.settings.gasUrl = $('#setting-gas-url').value.trim();
+      state.settings.autoSync = $('#setting-autosync').checked;
+      state.settings.syncPhoto = $('#setting-sync-photo').checked;
+      saveSettings();
+
+      if (!state.settings.gasUrl) {
+        toast('URL Web App dikosongkan (Mode Lokal)', 'info');
+        return;
+      }
+
+      showProgress(true);
+      try {
+        const res = await fetch(state.settings.gasUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'ping' }),
+        });
+        if (res.ok) toast('Koneksi Google Spreadsheet berhasil!', 'success');
+        else toast(`Server merespon HTTP ${res.status}`, 'error');
+      } catch (err) {
+        toast('Gagal menghubungi URL Apps Script', 'error');
+      } finally {
+        showProgress(false);
+      }
+    });
+
+    $('#setting-autosync').addEventListener('change', (e) => {
+      state.settings.autoSync = e.target.checked;
+      saveSettings();
+    });
+
+    $('#btn-clear-history').addEventListener('click', async () => {
+      if (!confirm('Bersihkan semua log riwayat pengerjaan?')) return;
+      await BBIStockDB.clearHistory();
+      await reloadData();
+      toast('Riwayat dibersihkan', 'info');
+    });
+  }
+
+  // ---------- Init ----------
+  async function init() {
+    loadSettings();
+    bindEvents();
+    await reloadData();
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();

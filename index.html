@@ -1,0 +1,477 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#2563EB" />
+  <meta name="description" content="PRODUK STOK BBI - Aplikasi pendata stok barang dan frame ringan, cepat, dengan kompresi foto otomatis dan sinkronisasi Google Spreadsheet." />
+  <title>PRODUK STOK BBI — Pendata Stok & Frame</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Fast Top Progress Bar (for Upload / Download / Sync) -->
+  <div id="top-progress" class="top-progress" aria-hidden="true">
+    <div class="top-progress-bar"></div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+  <div class="app-shell">
+    <!-- Top App Bar -->
+    <header class="top-bar">
+      <div class="top-bar-left">
+        <button id="btn-quick-menu" class="icon-btn" title="Filter Cepat / Menu" aria-label="Menu">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6"></line>
+            <line x1="3" y1="12" x2="16" y2="12"></line>
+            <line x1="3" y1="18" x2="21" y2="18"></line>
+          </svg>
+        </button>
+        <div class="brand">
+          <span class="brand-title">Stok BBI</span>
+          <span id="sync-pill" class="sync-pill offline" title="Status Sinkronisasi">Lokal</span>
+        </div>
+      </div>
+
+      <div class="top-bar-right">
+        <button id="btn-sync-now" class="icon-btn" title="Sinkronkan ke Google Sheet" aria-label="Sync">
+          <svg id="icon-sync" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+          <span id="pending-badge" class="badge hidden">0</span>
+        </button>
+        <button id="btn-export-top" class="icon-btn" title="Export CSV Cepat" aria-label="Export CSV">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+        </button>
+        <button id="btn-profile" class="avatar-btn" title="Pengaturan Petugas">
+          <span id="avatar-initials">BB</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- VIEW 1: HOME -->
+      <section id="view-home" class="view active">
+        <!-- Welcome Section -->
+        <div class="welcome-card">
+          <div class="welcome-text">
+            <p class="welcome-greeting" id="greeting-text">Selamat Datang,</p>
+            <h1 class="welcome-name" id="user-display-name">Tim Gudang BBI</h1>
+            <p class="welcome-sub">Pendataan stok barang & frame real-time.</p>
+          </div>
+          <button id="btn-hero-add" class="btn-primary-sm">
+            + Input Stok
+          </button>
+        </div>
+
+        <!-- Summary Metrics -->
+        <div class="metrics-grid">
+          <div class="metric-card metric-green" data-filter="all">
+            <div class="metric-icon">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+              </svg>
+            </div>
+            <div class="metric-value" id="stat-total">0</div>
+            <div class="metric-label">Total Stok</div>
+          </div>
+
+          <div class="metric-card metric-blue" data-filter="bagus">
+            <div class="metric-icon">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="20 6 9 17 4 12"></polyline>
+              </svg>
+            </div>
+            <div class="metric-value" id="stat-good">0</div>
+            <div class="metric-label">Overall Bagus</div>
+          </div>
+
+          <div class="metric-card metric-orange" data-filter="service">
+            <div class="metric-icon">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"></path>
+              </svg>
+            </div>
+            <div class="metric-value" id="stat-service">0</div>
+            <div class="metric-label">Perlu Proses</div>
+          </div>
+        </div>
+
+        <!-- Recent Activity -->
+        <div class="section-card">
+          <div class="section-header">
+            <h2>Riwayat Terbaru</h2>
+            <button class="link-btn" data-nav="history">Lihat Semua</button>
+          </div>
+          <div id="home-recent-list" class="activity-list">
+            <div class="empty-state-mini">Belum ada aktivitas input stok.</div>
+          </div>
+        </div>
+
+        <!-- Data Overview Chart -->
+        <div class="section-card">
+          <div class="section-header">
+            <h2>Ringkasan Kategori</h2>
+            <span class="chip-muted" id="chart-total-label">0 item</span>
+          </div>
+          <div id="category-chart" class="category-chart">
+            <div class="empty-state-mini">Tambahkan stok untuk melihat grafik kategori.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 2: PRODUCTS (STOK BARANG & FRAME) -->
+      <section id="view-products" class="view">
+        <div class="search-filter-bar">
+          <div class="search-box">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+            </svg>
+            <input type="search" id="search-input" placeholder="Cari kode, ID foto, kategori, kondisi..." />
+          </div>
+          <div class="filter-row">
+            <select id="filter-category" aria-label="Filter Kategori">
+              <option value="">Semua Kategori</option>
+              <option value="chair">Chair</option>
+              <option value="sofa">Sofa</option>
+              <option value="table">Table</option>
+              <option value="side tbl">Side Tbl</option>
+              <option value="coffee table">Coffee Table</option>
+              <option value="sunbed">Sunbed</option>
+              <option value="daybed">Daybed</option>
+              <option value="aksesoris">Aksesoris</option>
+            </select>
+            <select id="filter-type" aria-label="Filter Type">
+              <option value="">Semua Type</option>
+              <option value="std product">Std Product</option>
+              <option value="custom product">Custom Product</option>
+              <option value="customer product">Customer Product</option>
+              <option value="ex sample showroom">Ex Sample Showroom</option>
+              <option value="sample RND">Sample RND</option>
+            </select>
+            <select id="filter-condition" aria-label="Filter Kondisi">
+              <option value="">Semua Kondisi</option>
+              <option value="barang overall bagus">Overall Bagus</option>
+              <option value="perlu service anyam">Perlu Service Anyam</option>
+              <option value="anyam ulang">Anyam Ulang</option>
+              <option value="bongkar anyam">Bongkar Anyam</option>
+              <option value="frame tinggal coating">Frame Tinggal Coating</option>
+              <option value="service frame">Service Frame</option>
+              <option value="jadikan bahan owol²">Jadikan Bahan Owol²</option>
+              <option value="manual">Manual Input</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="products-meta">
+          <span id="products-count">0 produk</span>
+          <button id="btn-export-products" class="btn-outline-xs">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+              <polyline points="7 10 12 15 17 10"></polyline>
+              <line x1="12" y1="15" x2="12" y2="3"></line>
+            </svg>
+            Export CSV
+          </button>
+        </div>
+
+        <div id="products-list" class="products-grid">
+          <!-- Rendered dynamically -->
+        </div>
+      </section>
+
+      <!-- VIEW 3: HISTORY (RIWAYAT PENGERJAAN) -->
+      <section id="view-history" class="view">
+        <div class="section-card">
+          <div class="section-header">
+            <h2>Riwayat Pengerjaan & Input Stok</h2>
+            <button id="btn-clear-history" class="link-btn danger">Bersihkan Log</button>
+          </div>
+          <div id="full-history-list" class="activity-list">
+            <div class="empty-state-mini">Belum ada riwayat pengerjaan.</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW 4: SETTINGS & SYNC -->
+      <section id="view-settings" class="view">
+        <div class="section-card">
+          <h2 class="card-title">Profil Petugas</h2>
+          <div class="form-group">
+            <label for="setting-user-name">Nama Petugas / Operator</label>
+            <input type="text" id="setting-user-name" placeholder="Contoh: Tim Gudang BBI" />
+          </div>
+          <button id="btn-save-profile" class="btn-primary full-width">Simpan Nama Petugas</button>
+        </div>
+
+        <div class="section-card">
+          <div class="section-header">
+            <h2 class="card-title">Sinkronisasi Google Spreadsheet</h2>
+            <label class="switch">
+              <input type="checkbox" id="setting-autosync" checked />
+              <span class="slider"></span>
+            </label>
+          </div>
+          <p class="helper-text">
+            Aktifkan Auto-Sync agar setiap input baru atau revisi langsung terkirim ke Google Spreadsheet Anda secara otomatis.
+          </p>
+          <div class="form-group">
+            <label for="setting-gas-url">URL Web App Google Apps Script</label>
+            <input type="url" id="setting-gas-url" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+          <div class="form-group checkbox-row">
+            <input type="checkbox" id="setting-sync-photo" checked />
+            <label for="setting-sync-photo">Ikutkan data foto terkompresi saat sync</label>
+          </div>
+          <div class="btn-row">
+            <button id="btn-save-sync" class="btn-primary">Simpan & Tes Koneksi</button>
+            <button id="btn-sync-all" class="btn-secondary">Sync Semua Pending</button>
+          </div>
+          <details class="guide-details">
+            <summary>Cara Hubungkan ke Google Spreadsheet (1 Menit)</summary>
+            <ol>
+              <li>Buka Google Spreadsheet Anda → klik menu <strong>Extensions → Apps Script</strong>.</li>
+              <li>Salin isi file <code>google-apps-script.js</code> dari repositori ini dan tempel ke editor Apps Script.</li>
+              <li>Klik <strong>Deploy → New deployment → Web app</strong>.</li>
+              <li>Set <em>Execute as</em>: <strong>Me</strong>, dan <em>Who has access</em>: <strong>Anyone</strong>.</li>
+              <li>Salin URL Web App yang muncul, lalu tempel di kolom di atas.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="section-card">
+          <h2 class="card-title">Export & Backup Data</h2>
+          <p class="helper-text">Export ke CSV untuk dibuka di Excel / software akuntansi & inventory lain, atau backup JSON lengkap beserta foto.</p>
+          <div class="btn-row">
+            <button id="btn-export-csv-settings" class="btn-primary">
+              Download CSV (Excel)
+            </button>
+            <button id="btn-backup-json" class="btn-secondary">
+              Backup JSON + Foto
+            </button>
+          </div>
+          <div class="restore-box">
+            <label for="input-restore-json" class="btn-outline-sm">Restore dari JSON</label>
+            <input type="file" id="input-restore-json" accept=".json" hidden />
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="bottom-nav" aria-label="Navigasi Utama">
+      <button class="nav-item active" data-nav="home">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+          <polyline points="9 22 9 12 15 12 15 22"></polyline>
+        </svg>
+        <span>Home</span>
+      </button>
+
+      <button class="nav-item" data-nav="products">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <rect x="3" y="3" width="7" height="7"></rect>
+          <rect x="14" y="3" width="7" height="7"></rect>
+          <rect x="14" y="14" width="7" height="7"></rect>
+          <rect x="3" y="14" width="7" height="7"></rect>
+        </svg>
+        <span>Produk</span>
+      </button>
+
+      <button id="btn-fab-add" class="nav-fab" aria-label="Tambah Stok Baru" title="Tambah Stok Baru">
+        <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </button>
+
+      <button class="nav-item" data-nav="history">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+        <span>Riwayat</span>
+      </button>
+
+      <button class="nav-item" data-nav="settings">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+          <circle cx="12" cy="12" r="3"></circle>
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+        <span>Pengaturan</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL: INPUT / REVISI STOK -->
+  <div id="item-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-sheet">
+      <div class="modal-header">
+        <h2 id="modal-title">Input Stok Baru</h2>
+        <button id="btn-close-modal" class="icon-btn" aria-label="Tutup">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+
+      <form id="stock-form" class="modal-body">
+        <input type="hidden" id="field-id" />
+
+        <!-- Camera & Auto-Compressed Photo -->
+        <div class="photo-capture-box">
+          <div id="photo-preview-wrap" class="photo-preview-wrap empty">
+            <img id="photo-preview" alt="Preview Foto Produk" class="hidden" />
+            <div id="photo-placeholder" class="photo-placeholder">
+              <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6">
+                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                <circle cx="12" cy="13" r="4"></circle>
+              </svg>
+              <span>Ambil Foto Kamera / Galeri</span>
+              <small>Auto kompresi maks 1024px (JPEG 0.75)</small>
+            </div>
+            <div id="compress-badge" class="compress-badge hidden"></div>
+          </div>
+
+          <div class="photo-actions">
+            <label for="input-camera" class="btn-camera">
+              📷 Kamera HP
+            </label>
+            <input type="file" id="input-camera" accept="image/*" capture="environment" hidden />
+
+            <label for="input-gallery" class="btn-gallery">
+              🖼️ Pilih Galeri
+            </label>
+            <input type="file" id="input-gallery" accept="image/*" hidden />
+          </div>
+        </div>
+
+        <!-- ID Foto Otomatis & Kode Manual -->
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="field-photo-id">ID Foto (Otomatis)</label>
+            <input type="text" id="field-photo-id" readonly class="input-readonly" />
+          </div>
+          <div class="form-group">
+            <label for="field-manual-code">Kode Manual *</label>
+            <input type="text" id="field-manual-code" placeholder="Contoh: FRM-042" required />
+          </div>
+        </div>
+
+        <!-- Ukuran L x W x H -->
+        <div class="form-group">
+          <label>Ukuran Produk (L × W × H cm)</label>
+          <div class="dim-grid">
+            <div class="dim-input">
+              <span>L</span>
+              <input type="number" id="field-l" min="0" step="0.5" placeholder="0" />
+            </div>
+            <div class="dim-input">
+              <span>W</span>
+              <input type="number" id="field-w" min="0" step="0.5" placeholder="0" />
+            </div>
+            <div class="dim-input">
+              <span>H</span>
+              <input type="number" id="field-h" min="0" step="0.5" placeholder="0" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Kategori Produk -->
+        <div class="form-group">
+          <label for="field-category">Kategori Produk *</label>
+          <select id="field-category" required>
+            <option value="chair">chair</option>
+            <option value="sofa">sofa</option>
+            <option value="table">table</option>
+            <option value="side tbl">side tbl</option>
+            <option value="coffee table">coffee table</option>
+            <option value="sunbed">sunbed</option>
+            <option value="daybed">daybed</option>
+            <option value="aksesoris">aksesoris</option>
+          </select>
+        </div>
+
+        <!-- Type Produk -->
+        <div class="form-group">
+          <label for="field-type">Type Produk *</label>
+          <select id="field-type" required>
+            <option value="std product">std product</option>
+            <option value="custom product">custom product</option>
+            <option value="customer product">customer product</option>
+            <option value="ex sample showroom">ex sample showroom</option>
+            <option value="sample RND">sample RND</option>
+          </select>
+        </div>
+
+        <!-- Kondisi Produk + Opsi Manual Input -->
+        <div class="form-group">
+          <label for="field-condition">Kondisi Produk *</label>
+          <select id="field-condition" required>
+            <option value="barang overall bagus">barang overall bagus</option>
+            <option value="perlu service anyam">perlu service anyam</option>
+            <option value="anyam ulang">anyam ulang</option>
+            <option value="bongkar anyam">bongkar anyam</option>
+            <option value="frame tinggal coating">frame tinggal coating</option>
+            <option value="service frame">service frame</option>
+            <option value="jadikan bahan owol²">jadikan bahan owol²</option>
+            <option value="manual input">manual input</option>
+          </select>
+        </div>
+
+        <div id="manual-condition-wrap" class="form-group hidden">
+          <label for="field-condition-manual">Tulis Kondisi Manual *</label>
+          <input type="text" id="field-condition-manual" placeholder="Masukkan keterangan kondisi produk..." />
+        </div>
+
+        <!-- Qty & Catatan -->
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="field-qty">Jumlah (Qty)</label>
+            <input type="number" id="field-qty" min="1" value="1" />
+          </div>
+          <div class="form-group">
+            <label for="field-location">Lokasi / Rak</label>
+            <input type="text" id="field-location" placeholder="Gudang A / Rak 2" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="field-notes">Catatan Tambahan</label>
+          <textarea id="field-notes" rows="2" placeholder="Detail rangka, warna anyaman, atau catatan revisi..."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="btn-delete-item" class="btn-danger hidden">Hapus</button>
+          <button type="submit" id="btn-submit-item" class="btn-primary flex-1">Simpan Stok</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: PHOTO LIGHTBOX -->
+  <div id="lightbox-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+    <div class="lightbox-card">
+      <div class="lightbox-header">
+        <span id="lightbox-title">ID Foto</span>
+        <button id="btn-close-lightbox" class="icon-btn" aria-label="Tutup">✕</button>
+      </div>
+      <img id="lightbox-img" alt="Foto Detail" />
+      <div id="lightbox-meta" class="lightbox-meta"></div>
+    </div>
+  </div>
+
+  <script src="db.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
