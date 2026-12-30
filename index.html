@@ -183,16 +183,33 @@
           </div>
         </div>
 
+        <div class="edit-tabs" role="tablist" aria-label="Status Edit Produk">
+          <button type="button" class="edit-tab active" data-edit-tab="all">
+            Semua <span class="tab-count" id="tab-count-all">0</span>
+          </button>
+          <button type="button" class="edit-tab" data-edit-tab="unedited">
+            Belum Di-edit <span class="tab-count" id="tab-count-unedited">0</span>
+          </button>
+          <button type="button" class="edit-tab" data-edit-tab="edited">
+            Sudah Di-edit <span class="tab-count" id="tab-count-edited">0</span>
+          </button>
+        </div>
+
         <div class="products-meta">
           <span id="products-count">0 produk</span>
-          <button id="btn-export-products" class="btn-outline-xs">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-              <polyline points="7 10 12 15 17 10"></polyline>
-              <line x1="12" y1="15" x2="12" y2="3"></line>
-            </svg>
-            Export CSV
-          </button>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button id="btn-move-gudang-bbi" class="btn-outline-xs hidden" title="Pindahkan semua produk yang sudah di-edit ke gudang bbi">
+              📍 Pindah ke Gudang BBI
+            </button>
+            <button id="btn-export-products" class="btn-outline-xs">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                <polyline points="7 10 12 15 17 10"></polyline>
+                <line x1="12" y1="15" x2="12" y2="3"></line>
+              </svg>
+              Export CSV
+            </button>
+          </div>
         </div>
 
         <div id="products-list" class="products-grid">
@@ -475,6 +492,7 @@
             <label for="field-location">Lokasi / Rak</label>
             <input type="text" id="field-location" list="location-options" placeholder="bbi / showroom bbi" />
             <datalist id="location-options">
+              <option value="gudang bbi"></option>
               <option value="bbi"></option>
               <option value="showroom bbi"></option>
             </datalist>

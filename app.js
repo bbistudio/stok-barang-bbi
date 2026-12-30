@@ -23,7 +23,19 @@
     editingId: null,
     pendingPhoto: null, // { photoId, dataUrl, originalSize, compressedSize }
     activeView: 'home',
+    editFilterTab: 'all', // 'all' | 'unedited' | 'edited'
   };
+
+  function isEditedItem(it) {
+    if (!it) return false;
+    if (it.edited === true) return true;
+    const loc = String(it.location || '').trim().toLowerCase();
+    if (loc === 'gudang bbi') return true;
+    if (it.createdAt && it.updatedAt) {
+      return new Date(it.updatedAt).getTime() - new Date(it.createdAt).getTime() > 1000;
+    }
+    return false;
+  }
 
   // ---------- DOM Helpers ----------
   const $ = (sel) => document.querySelector(sel);
@@ -343,7 +355,8 @@
     }
 
     $('#field-qty').value = item.qty || 1;
-    $('#field-location').value = item.location || '';
+    // Saat item belum pernah di-edit dibuka untuk edit/revisi, arahkan ke gudang bbi
+    $('#field-location').value = isEditedItem(item) ? (item.location || 'gudang bbi') : 'gudang bbi';
     $('#field-notes').value = item.notes || '';
 
     const imgSrc = resolvePhotoSrc(item);
@@ -378,6 +391,9 @@
     const productName = $('#field-product-name').value.trim();
     const photoId = codeToPhotoId(manualCode) || generatePhotoId();
     const now = new Date().toISOString();
+    const rawLocation = $('#field-location').value.trim();
+    // Produk yang sudah di-edit otomatis dipindahkan ke gudang bbi
+    const finalLocation = isEdit ? (rawLocation || 'gudang bbi') : rawLocation;
 
     const item = {
       id: existing ? existing.id : generateId(),
@@ -392,11 +408,12 @@
       type: $('#field-type').value,
       condition: conditionValue,
       qty: Math.max(1, Number($('#field-qty').value) || 1),
-      location: $('#field-location').value.trim(),
+      location: finalLocation,
       notes: $('#field-notes').value.trim(),
       operator: state.settings.userName || 'Tim Gudang BBI',
       createdAt: existing ? existing.createdAt : now,
       updatedAt: now,
+      edited: isEdit ? true : Boolean(existing?.edited),
       syncStatus: 'pending',
     };
 
@@ -872,7 +889,7 @@
       'jadikan bahan owol²',
     ];
 
-    const filtered = state.items.filter((it) => {
+    const baseFiltered = state.items.filter((it) => {
       if (cat && it.category !== cat) return false;
       if (typ && it.type !== typ) return false;
       if (cond) {
@@ -888,6 +905,30 @@
       }
       return true;
     });
+
+    const uneditedCount = baseFiltered.filter((it) => !isEditedItem(it)).length;
+    const editedCount = baseFiltered.filter((it) => isEditedItem(it)).length;
+
+    const countAllEl = $('#tab-count-all');
+    const countUneditedEl = $('#tab-count-unedited');
+    const countEditedEl = $('#tab-count-edited');
+    if (countAllEl) countAllEl.textContent = baseFiltered.length;
+    if (countUneditedEl) countUneditedEl.textContent = uneditedCount;
+    if (countEditedEl) countEditedEl.textContent = editedCount;
+
+    const filtered = baseFiltered.filter((it) => {
+      if (state.editFilterTab === 'unedited') return !isEditedItem(it);
+      if (state.editFilterTab === 'edited') return isEditedItem(it);
+      return true;
+    });
+
+    const needMoveCount = baseFiltered.filter(
+      (it) => isEditedItem(it) && String(it.location || '').trim().toLowerCase() !== 'gudang bbi'
+    ).length;
+    const moveBtn = $('#btn-move-gudang-bbi');
+    if (moveBtn) {
+      moveBtn.classList.toggle('hidden', needMoveCount === 0);
+    }
 
     $('#products-count').textContent = `${filtered.length} produk`;
     const listEl = $('#products-list');
@@ -923,6 +964,7 @@
                   <span class="tag">${escapeHtml(it.category)}</span>
                   <span class="tag">${escapeHtml(it.type)}</span>
                   <span class="tag ${condClass}">${escapeHtml(it.condition)}</span>
+                  <span class="tag ${isEditedItem(it) ? 'sync-ok' : 'sync-pending'}">${isEditedItem(it) ? 'Sudah Di-edit' : 'Belum Di-edit'}</span>
                 </div>
                 <div class="product-dims">
                   📐 ${it.length || 0} × ${it.width || 0} × ${it.height || 0} cm • Qty: ${it.qty || 1}
@@ -1004,6 +1046,14 @@
         return;
       }
 
+      const editTabBtn = e.target.closest('[data-edit-tab]');
+      if (editTabBtn) {
+        state.editFilterTab = editTabBtn.dataset.editTab;
+        $$('.edit-tab').forEach((b) => b.classList.toggle('active', b === editTabBtn));
+        renderProducts();
+        return;
+      }
+
       const metricCard = e.target.closest('.metric-card[data-filter]');
       if (metricCard) {
         const f = metricCard.dataset.filter;
@@ -1053,6 +1103,27 @@
     $('#filter-condition').addEventListener('change', renderProducts);
 
     // Sync & Export
+    $('#btn-move-gudang-bbi')?.addEventListener('click', async () => {
+      const targets = state.items.filter(
+        (it) => isEditedItem(it) && String(it.location || '').trim().toLowerCase() !== 'gudang bbi'
+      );
+      if (targets.length === 0) return;
+      showProgress(true);
+      const now = new Date().toISOString();
+      for (const it of targets) {
+        it.location = 'gudang bbi';
+        it.updatedAt = now;
+        it.syncStatus = 'pending';
+        await BBIStockDB.saveItem(it);
+      }
+      await reloadData();
+      showProgress(false);
+      toast(`${targets.length} produk dipindahkan ke gudang bbi`, 'success');
+      if (state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
+        syncAllPending(true);
+      }
+    });
+
     $('#btn-sync-now').addEventListener('click', () => syncAllPending(false));
     $('#btn-sync-all').addEventListener('click', () => syncAllPending(false));
     $('#btn-export-top').addEventListener('click', exportCSV);
