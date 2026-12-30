@@ -74,10 +74,12 @@
   }
 
   function codeToPhotoId(code) {
-    return String(code || '')
+    const clean = String(code || '')
       .trim()
       .toUpperCase()
       .replace(/[\/\\:*?"<>|]/g, '-');
+    if (!clean) return '';
+    return clean.startsWith('BBI-') ? clean : `BBI-${clean}`;
   }
 
   function generateId() {
@@ -947,7 +949,7 @@
     const imgSrc = resolvePhotoSrc(item);
     if (!imgSrc) return;
 
-    $('#lightbox-title').textContent = `${item.manualCode} (${item.photoId})`;
+    $('#lightbox-title').textContent = `${item.manualCode} (${codeToPhotoId(item.manualCode) || item.photoId})`;
     $('#lightbox-img').src = imgSrc;
     $('#lightbox-meta').textContent = `${item.category} • ${item.type} • ${item.condition} • ${item.length}×${item.width}×${item.height} cm`;
     $('#lightbox-modal').classList.remove('hidden');
