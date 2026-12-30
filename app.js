@@ -307,6 +307,8 @@
     const photo = state.photos.get(item.photoId);
     if (photo?.dataUrl) {
       setPhotoPreview(photo.dataUrl, `ID: ${item.photoId} (${formatBytes(photo.compressedSize)})`);
+    } else if (item.photoUrl) {
+      setPhotoPreview(item.photoUrl, `ID: ${item.photoId} (Cloud)`);
     } else {
       setPhotoPreview(null);
     }
@@ -441,12 +443,17 @@
 
       const res = await fetch(state.settings.gasUrl, {
         method: 'POST',
+        redirect: 'follow',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify(payload),
       });
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json().catch(() => ({ ok: true }));
+      if (data && data.ok === false) throw new Error(data.error || 'Sync failed');
+
       item.syncStatus = 'synced';
+      if (data?.photoUrl) item.photoUrl = data.photoUrl;
       await BBIStockDB.saveItem(item);
       await reloadData();
       if (!silent) toast(`Tersinkron ke Google Sheet: ${item.manualCode}`, 'success');
@@ -467,19 +474,51 @@
     }
   }
 
-  async function syncAllPending() {
+  async function pullFromSheets(silent = false) {
+    if (!state.settings.gasUrl) return 0;
+    try {
+      const res = await fetch(state.settings.gasUrl, {
+        method: 'POST',
+        redirect: 'follow',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action: 'list' }),
+      });
+      if (!res.ok) return 0;
+      const data = await res.json().catch(() => null);
+      if (!data || !data.ok || !Array.isArray(data.items)) return 0;
+
+      const localMap = new Map(state.items.map((it) => [it.id, it]));
+      let merged = 0;
+      for (const remote of data.items) {
+        const local = localMap.get(remote.id);
+        const remoteTime = new Date(remote.updatedAt || 0).getTime();
+        const localTime = local ? new Date(local.updatedAt || 0).getTime() : 0;
+        if (!local || (local.syncStatus === 'synced' && remoteTime > localTime)) {
+          await BBIStockDB.saveItem(remote);
+          merged++;
+        }
+      }
+      if (merged > 0) {
+        await reloadData();
+        if (!silent) toast(`Sinkronisasi masuk: ${merged} data baru/update`, 'success');
+      }
+      return merged;
+    } catch (err) {
+      console.warn('Pull from sheets skipped:', err);
+      return 0;
+    }
+  }
+
+  async function syncAllPending(silent = false) {
     if (!state.settings.gasUrl) {
-      toast('Isi URL Google Apps Script di Pengaturan terlebih dahulu', 'error');
-      navigate('settings');
+      if (!silent) {
+        toast('Isi URL Google Apps Script di Pengaturan terlebih dahulu', 'error');
+        navigate('settings');
+      }
       return;
     }
 
     const pending = state.items.filter((i) => i.syncStatus !== 'synced');
-    if (pending.length === 0) {
-      toast('Semua data sudah tersinkronisasi', 'success');
-      return;
-    }
-
     showProgress(true);
     let ok = 0;
     for (const item of pending) {
@@ -487,19 +526,30 @@
       if (success) ok++;
     }
 
-    await BBIStockDB.addHistory({
-      id: `hist_${Date.now()}`,
-      action: 'Sync Google Sheet',
-      itemId: '',
-      photoId: '',
-      manualCode: `${ok}/${pending.length} item`,
-      summary: `Sinkronisasi massal selesai (${ok} berhasil)`,
-      operator: state.settings.userName,
-      timestamp: new Date().toISOString(),
-    });
-    await reloadData();
+    const pulled = await pullFromSheets(true);
+
+    if (pending.length > 0) {
+      await BBIStockDB.addHistory({
+        id: `hist_${Date.now()}`,
+        action: 'Sync Google Sheet',
+        itemId: '',
+        photoId: '',
+        manualCode: `${ok}/${pending.length} item`,
+        summary: `Sinkronisasi selesai (${ok} terkirim, ${pulled} masuk)`,
+        operator: state.settings.userName,
+        timestamp: new Date().toISOString(),
+      });
+      await reloadData();
+    }
+
     showProgress(false);
-    toast(`Sinkronisasi selesai: ${ok}/${pending.length} item berhasil`, ok === pending.length ? 'success' : 'error');
+    if (!silent) {
+      if (pending.length === 0 && pulled === 0) {
+        toast('Semua data sudah tersinkronisasi', 'success');
+      } else {
+        toast(`Sync selesai: ${ok} terkirim, ${pulled} masuk`, ok === pending.length ? 'success' : 'error');
+      }
+    }
   }
 
   // ---------- CSV Export & JSON Backup ----------
@@ -740,8 +790,9 @@
     listEl.innerHTML = filtered
       .map((it) => {
         const photo = state.photos.get(it.photoId);
-        const photoHtml = photo?.dataUrl
-          ? `<img class="product-photo" src="${photo.dataUrl}" alt="${escapeHtml(it.photoId)}" data-lightbox="${escapeHtml(it.id)}" />`
+        const imgSrc = photo?.dataUrl || it.photoUrl || '';
+        const photoHtml = imgSrc
+          ? `<img class="product-photo" src="${imgSrc}" alt="${escapeHtml(it.photoId)}" data-lightbox="${escapeHtml(it.id)}" />`
           : `<div class="product-photo">No Foto</div>`;
 
         const condClass = it.condition === 'barang overall bagus' ? 'cond-good' : 'cond-warn';
@@ -792,10 +843,11 @@
     const item = state.items.find((x) => x.id === itemId);
     if (!item) return;
     const photo = state.photos.get(item.photoId);
-    if (!photo?.dataUrl) return;
+    const imgSrc = photo?.dataUrl || item.photoUrl || '';
+    if (!imgSrc) return;
 
     $('#lightbox-title').textContent = `${item.manualCode} (${item.photoId})`;
-    $('#lightbox-img').src = photo.dataUrl;
+    $('#lightbox-img').src = imgSrc;
     $('#lightbox-meta').textContent = `${item.category} • ${item.type} • ${item.condition} • ${item.length}×${item.width}×${item.height} cm`;
     $('#lightbox-modal').classList.remove('hidden');
   }
@@ -885,8 +937,8 @@
     $('#filter-condition').addEventListener('change', renderProducts);
 
     // Sync & Export
-    $('#btn-sync-now').addEventListener('click', syncAllPending);
-    $('#btn-sync-all').addEventListener('click', syncAllPending);
+    $('#btn-sync-now').addEventListener('click', () => syncAllPending(false));
+    $('#btn-sync-all').addEventListener('click', () => syncAllPending(false));
     $('#btn-export-top').addEventListener('click', exportCSV);
     $('#btn-export-products').addEventListener('click', exportCSV);
     $('#btn-export-csv-settings').addEventListener('click', exportCSV);
@@ -986,6 +1038,15 @@
     bindEvents();
     setupPWA();
     await reloadData();
+
+    if (state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
+      syncAllPending(true);
+    }
+    window.addEventListener('online', () => {
+      if (state.settings.autoSync && state.settings.gasUrl) {
+        syncAllPending(true);
+      }
+    });
   }
 
   document.addEventListener('DOMContentLoaded', init);

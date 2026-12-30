@@ -7,12 +7,20 @@
 const SHEET_NAME = 'STOK_BBI';
 const DRIVE_FOLDER_NAME = 'BBI_STOK_FOTO';
 
+function doGet() {
+  return jsonResponse(listAllItems());
+}
+
 function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents || '{}');
 
     if (body.action === 'ping') {
       return jsonResponse({ ok: true, message: 'pong' });
+    }
+
+    if (body.action === 'list') {
+      return jsonResponse(listAllItems());
     }
 
     if (body.action === 'upsert' && body.item) {
@@ -130,6 +138,37 @@ function savePhotoToDrive(photoId, dataUrl) {
   const file = folder.createFile(blob);
   file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
   return `https://drive.google.com/uc?export=view&id=${file.getId()}`;
+}
+
+function listAllItems() {
+  const sheet = getOrCreateSheet();
+  const lastRow = sheet.getLastRow();
+  if (lastRow < 2) return { ok: true, items: [] };
+
+  const rows = sheet.getRange(2, 1, lastRow - 1, 18).getValues();
+  const items = rows
+    .filter((r) => r[0])
+    .map((r) => ({
+      id: String(r[0]),
+      photoId: String(r[1] || ''),
+      photoUrl: String(r[3] || ''),
+      manualCode: String(r[4] || ''),
+      category: String(r[5] || 'chair'),
+      type: String(r[6] || 'std product'),
+      condition: String(r[7] || 'barang overall bagus'),
+      length: Number(r[8]) || 0,
+      width: Number(r[9]) || 0,
+      height: Number(r[10]) || 0,
+      qty: Math.max(1, Number(r[12]) || 1),
+      location: String(r[13] || ''),
+      notes: String(r[14] || ''),
+      operator: String(r[15] || ''),
+      createdAt: r[16] ? new Date(r[16]).toISOString() : new Date().toISOString(),
+      updatedAt: r[17] ? new Date(r[17]).toISOString() : new Date().toISOString(),
+      syncStatus: 'synced',
+    }));
+
+  return { ok: true, items };
 }
 
 function jsonResponse(obj) {
