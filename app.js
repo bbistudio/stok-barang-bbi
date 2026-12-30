@@ -459,8 +459,8 @@
       closeModal();
       toast(isEdit ? `Revisi ${item.manualCode} tersimpan` : `Stok ${item.manualCode} tersimpan`, 'success');
 
-      if (state.settings.autoSync && state.settings.gasUrl) {
-        syncSingleItem(item);
+      if (state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
+        syncAllPending(true);
       }
     } catch (err) {
       console.error(err);
@@ -615,9 +615,18 @@
         const local = localMap.get(remote.id);
         const remoteTime = new Date(remote.updatedAt || 0).getTime();
         const localTime = local ? new Date(local.updatedAt || 0).getTime() : 0;
-        const photoUpdated = local && remote.photoUrl && remote.photoUrl !== local.photoUrl;
-        if (!local || (local.syncStatus === 'synced' && (remoteTime > localTime || photoUpdated))) {
+
+        if (!local) {
           await BBIStockDB.saveItem(remote);
+          merged++;
+        } else if (local.syncStatus === 'synced' && remoteTime > localTime + 2000) {
+          // Hanya timpa data lokal jika data di server benar-benar lebih baru (>2 detik)
+          await BBIStockDB.saveItem(remote);
+          merged++;
+        } else if (remote.photoUrl && !local.photoUrl) {
+          // Jangan timpa hasil edit lokal; cukup lengkapi URL foto Drive jika belum ada
+          local.photoUrl = remote.photoUrl;
+          await BBIStockDB.saveItem(local);
           merged++;
         }
       }
@@ -643,9 +652,13 @@
   }
 
   let isSyncRunning = false;
+  let syncQueued = false;
 
   async function syncAllPending(silent = false) {
-    if (isSyncRunning) return;
+    if (isSyncRunning) {
+      syncQueued = true;
+      return;
+    }
     if (!state.settings.gasUrl) {
       if (!silent) {
         toast('Isi URL Google Apps Script di Pengaturan terlebih dahulu', 'error');
@@ -655,6 +668,7 @@
     }
 
     isSyncRunning = true;
+    syncQueued = false;
     try {
       const pending = state.items.filter((i) => i.syncStatus !== 'synced');
       if (!silent || pending.length > 0) showProgress(true);
@@ -690,6 +704,10 @@
     } finally {
       isSyncRunning = false;
       showProgress(false);
+      if (syncQueued) {
+        syncQueued = false;
+        syncAllPending(true);
+      }
     }
   }
 
