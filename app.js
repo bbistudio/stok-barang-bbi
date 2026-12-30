@@ -77,6 +77,18 @@
     return `stk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   }
 
+  function resolvePhotoSrc(item) {
+    const localPhoto = state.photos.get(item.photoId);
+    if (localPhoto?.dataUrl) return localPhoto.dataUrl;
+    if (!item.photoUrl) return '';
+    // Convert drive.google.com/uc?export=view&id=... to lh3.googleusercontent.com/d/... for reliable mobile <img> loading
+    const m = item.photoUrl.match(/[?&]id=([^&]+)/);
+    if (m && item.photoUrl.includes('drive.google.com')) {
+      return `https://lh3.googleusercontent.com/d/${m[1]}`;
+    }
+    return item.photoUrl;
+  }
+
   function escapeHtml(str) {
     return String(str ?? '')
       .replace(/&/g, '&amp;')
@@ -304,11 +316,12 @@
     $('#field-location').value = item.location || '';
     $('#field-notes').value = item.notes || '';
 
-    const photo = state.photos.get(item.photoId);
-    if (photo?.dataUrl) {
-      setPhotoPreview(photo.dataUrl, `ID: ${item.photoId} (${formatBytes(photo.compressedSize)})`);
-    } else if (item.photoUrl) {
-      setPhotoPreview(item.photoUrl, `ID: ${item.photoId} (Cloud)`);
+    const imgSrc = resolvePhotoSrc(item);
+    const localPhoto = state.photos.get(item.photoId);
+    if (localPhoto?.dataUrl) {
+      setPhotoPreview(localPhoto.dataUrl, `ID: ${item.photoId} (${formatBytes(localPhoto.compressedSize)})`);
+    } else if (imgSrc) {
+      setPhotoPreview(imgSrc, `ID: ${item.photoId} (Cloud)`);
     } else {
       setPhotoPreview(null);
     }
@@ -441,12 +454,28 @@
         },
       };
 
-      const res = await fetch(state.settings.gasUrl, {
-        method: 'POST',
-        redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(payload),
-      });
+      let res;
+      try {
+        res = await fetch(state.settings.gasUrl, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload),
+        });
+      } catch (corsErr) {
+        // Fallback no-cors untuk browser HP yang memblokir redirect response
+        await fetch(state.settings.gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload),
+        });
+        item.syncStatus = 'synced';
+        await BBIStockDB.saveItem(item);
+        await reloadData();
+        if (!silent) toast(`Terkirim ke Google Sheet: ${item.manualCode}`, 'success');
+        return true;
+      }
 
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json().catch(() => ({ ok: true }));
@@ -465,7 +494,7 @@
       await reloadData();
       pill.textContent = 'Sync Error';
       pill.className = 'sync-pill error';
-      if (!silent) toast('Gagal sync ke Google Sheet (cek URL Web App)', 'error');
+      if (!silent) toast(`Gagal sync: ${err.message || 'cek koneksi/URL'}`, 'error');
       return false;
     } finally {
       iconSync.classList.remove('spin');
@@ -477,12 +506,18 @@
   async function pullFromSheets(silent = false) {
     if (!state.settings.gasUrl) return 0;
     try {
-      const res = await fetch(state.settings.gasUrl, {
-        method: 'POST',
+      let res = await fetch(`${state.settings.gasUrl}?t=${Date.now()}`, {
+        method: 'GET',
         redirect: 'follow',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action: 'list' }),
       });
+      if (!res.ok) {
+        res = await fetch(state.settings.gasUrl, {
+          method: 'POST',
+          redirect: 'follow',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'list' }),
+        });
+      }
       if (!res.ok) return 0;
       const data = await res.json().catch(() => null);
       if (!data || !data.ok || !Array.isArray(data.items)) return 0;
@@ -789,8 +824,7 @@
 
     listEl.innerHTML = filtered
       .map((it) => {
-        const photo = state.photos.get(it.photoId);
-        const imgSrc = photo?.dataUrl || it.photoUrl || '';
+        const imgSrc = resolvePhotoSrc(it);
         const photoHtml = imgSrc
           ? `<img class="product-photo" src="${imgSrc}" alt="${escapeHtml(it.photoId)}" data-lightbox="${escapeHtml(it.id)}" />`
           : `<div class="product-photo">No Foto</div>`;
@@ -842,8 +876,7 @@
   function openLightbox(itemId) {
     const item = state.items.find((x) => x.id === itemId);
     if (!item) return;
-    const photo = state.photos.get(item.photoId);
-    const imgSrc = photo?.dataUrl || item.photoUrl || '';
+    const imgSrc = resolvePhotoSrc(item);
     if (!imgSrc) return;
 
     $('#lightbox-title').textContent = `${item.manualCode} (${item.photoId})`;
@@ -997,7 +1030,16 @@
 
   function setupPWA() {
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch((err) => {
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
+      });
+      navigator.serviceWorker.register('./sw.js').then((reg) => {
+        reg.update();
+      }).catch((err) => {
         console.warn('SW registration failed:', err);
       });
     }
