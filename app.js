@@ -9,7 +9,16 @@
 
   const SETTINGS_KEY = 'bbi_stok_settings_v1';
   const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxK2WI8JlyEr2oxfHrRSrh6eqDlBhxpYwqpTbtsN8Nbx7d8pl6ndiCNlIe7mW7v38jd/exec';
-  const DEFAULT_FIREBASE_CONFIG = null;
+  const DEFAULT_FIREBASE_CONFIG = {
+    apiKey: 'AIzaSyCRnGdOMMFYqbV_1Lht2q6zDHndoRTSaUQ',
+    authDomain: 'stok-gudang-bbi.firebaseapp.com',
+    databaseURL: 'https://stok-gudang-bbi-default-rtdb.asia-southeast1.firebasedatabase.app',
+    projectId: 'stok-gudang-bbi',
+    storageBucket: 'stok-gudang-bbi.firebasestorage.app',
+    messagingSenderId: '561515909839',
+    appId: '1:561515909839:web:323516e8c957b76ade9dba',
+    measurementId: 'G-94ELB6PV1Z',
+  };
 
   const state = {
     items: [],
@@ -149,6 +158,9 @@
         state.settings = { ...state.settings, ...parsed };
         if (!state.settings.gasUrl) {
           state.settings.gasUrl = DEFAULT_GAS_URL;
+        }
+        if (!state.settings.firebaseConfig) {
+          state.settings.firebaseConfig = DEFAULT_FIREBASE_CONFIG;
         }
       }
     } catch (_) {}
