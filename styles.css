@@ -112,12 +112,12 @@ body {
 
 /* App Shell */
 .app-shell {
-  max-width: 780px;
+  max-width: 1080px;
   margin: 0 auto;
   min-height: 100vh;
   background: var(--bg);
   position: relative;
-  padding-bottom: calc(var(--nav-height) + 20px);
+  padding-bottom: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px) + 22px);
 }
 
 /* Top App Bar */
@@ -125,14 +125,14 @@ body {
   position: sticky;
   top: 0;
   z-index: 100;
-  height: var(--header-height);
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(10px);
+  height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+  padding: env(safe-area-inset-top, 0px) 16px 0;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
 }
 
 .top-bar-left, .top-bar-right {
@@ -495,10 +495,10 @@ body {
 .edit-tabs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  gap: 5px;
   background: var(--surface);
-  padding: 5px;
-  border-radius: 12px;
+  padding: 4px;
+  border-radius: 14px;
   border: 1px solid var(--border);
   margin-bottom: 10px;
 }
@@ -506,20 +506,22 @@ body {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
-  padding: 7px 6px;
-  border-radius: 8px;
+  padding: 8px 4px;
+  border-radius: 10px;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  gap: 4px;
+  white-space: nowrap;
   transition: background 0.15s, color 0.15s;
 }
 .edit-tab.active {
   background: var(--primary);
   color: #fff;
+  box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
 }
 .tab-count {
   font-size: 10px;
@@ -538,10 +540,41 @@ body {
   grid-template-columns: 1fr;
   gap: 12px;
 }
-@media (min-width: 560px) {
+@media (min-width: 600px) {
   .products-grid {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+@media (min-width: 940px) {
+  .products-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .main-content {
+    padding: 18px 20px;
+  }
+  #view-home.active {
+    display: grid;
+    grid-template-columns: 1.15fr 0.85fr;
+    gap: 14px;
+    align-items: start;
+  }
+  #view-home .welcome-card,
+  #view-home .metrics-grid {
+    grid-column: 1 / -1;
+    margin-bottom: 0;
+  }
+  #view-home .section-card {
+    margin-bottom: 0;
+    height: 100%;
+  }
+}
+
+@media (max-width: 400px) {
+  .main-content { padding: 12px; }
+  .metric-card { padding: 10px 8px; }
+  .metric-value { font-size: 18px; }
+  .product-photo { width: 76px; height: 76px; }
+  .edit-tab { font-size: 11px; padding: 7px 3px; }
 }
 
 .welcome-card,
@@ -758,8 +791,8 @@ body {
   left: 50%;
   transform: translateX(-50%);
   width: 100%;
-  max-width: 780px;
-  height: var(--nav-height);
+  max-width: 1080px;
+  height: calc(var(--nav-height) + env(safe-area-inset-bottom, 0px));
   background: rgba(255, 255, 255, 0.96);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--border);
@@ -767,7 +800,7 @@ body {
   grid-template-columns: repeat(5, 1fr);
   align-items: center;
   z-index: 90;
-  padding: 0 6px;
+  padding: 0 6px env(safe-area-inset-bottom, 0px);
 }
 .nav-item {
   border: none;
