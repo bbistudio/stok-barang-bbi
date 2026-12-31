@@ -489,14 +489,19 @@
             <input type="number" id="field-qty" min="1" value="1" />
           </div>
           <div class="form-group">
-            <label for="field-location">Lokasi / Rak</label>
-            <input type="text" id="field-location" list="location-options" placeholder="bbi / showroom bbi" />
-            <datalist id="location-options">
-              <option value="gudang bbi"></option>
-              <option value="bbi"></option>
-              <option value="showroom bbi"></option>
-            </datalist>
+            <label for="field-location">Lokasi / Rak *</label>
+            <select id="field-location" required>
+              <option value="gudang bbi">gudang bbi</option>
+              <option value="bbi">bbi</option>
+              <option value="showroom bbi">showroom bbi</option>
+              <option value="manual input">manual input</option>
+            </select>
           </div>
+        </div>
+
+        <div id="manual-location-wrap" class="form-group hidden">
+          <label for="field-location-manual">Tulis Lokasi / Rak Manual *</label>
+          <input type="text" id="field-location-manual" placeholder="Masukkan nama lokasi / rak..." />
         </div>
 
         <div class="form-group">
@@ -517,9 +522,16 @@
     <div class="lightbox-card">
       <div class="lightbox-header">
         <span id="lightbox-title">ID Foto</span>
-        <button id="btn-close-lightbox" class="icon-btn" aria-label="Tutup">✕</button>
+        <div class="lightbox-controls">
+          <button type="button" id="btn-zoom-out" class="btn-zoom" title="Perkecil">−</button>
+          <span id="zoom-level" class="zoom-level">100%</span>
+          <button type="button" id="btn-zoom-in" class="btn-zoom" title="Perbesar">+</button>
+          <button type="button" id="btn-close-lightbox" class="icon-btn" aria-label="Tutup">✕</button>
+        </div>
       </div>
-      <img id="lightbox-img" alt="Foto Detail" />
+      <div id="lightbox-stage" class="lightbox-stage">
+        <img id="lightbox-img" alt="Foto Detail" />
+      </div>
       <div id="lightbox-meta" class="lightbox-meta"></div>
     </div>
   </div>

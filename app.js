@@ -315,7 +315,9 @@
     $('#field-id').value = '';
     $('#field-photo-id').value = '';
     $('#field-qty').value = 1;
+    $('#field-location').value = 'gudang bbi';
     $('#manual-condition-wrap').classList.add('hidden');
+    $('#manual-location-wrap').classList.add('hidden');
     setPhotoPreview(null);
 
     $('#item-modal').classList.remove('hidden');
@@ -364,8 +366,19 @@
     }
 
     $('#field-qty').value = item.qty || 1;
-    // Saat item belum pernah di-edit dibuka untuk edit/revisi, arahkan ke gudang bbi
-    $('#field-location').value = isEditedItem(item) ? (item.location || 'gudang bbi') : 'gudang bbi';
+    const standardLocations = ['gudang bbi', 'bbi', 'showroom bbi'];
+    const targetLocation = isEditedItem(item) ? (item.location || 'gudang bbi') : 'gudang bbi';
+    if (standardLocations.includes(targetLocation.toLowerCase())) {
+      $('#field-location').value = targetLocation.toLowerCase();
+      $('#manual-location-wrap').classList.add('hidden');
+      $('#field-location-manual').value = '';
+      $('#field-location-manual').required = false;
+    } else {
+      $('#field-location').value = 'manual input';
+      $('#manual-location-wrap').classList.remove('hidden');
+      $('#field-location-manual').value = targetLocation;
+      $('#field-location-manual').required = true;
+    }
     $('#field-notes').value = item.notes || '';
 
     const imgSrc = resolvePhotoSrc(item);
@@ -400,7 +413,11 @@
     const productName = $('#field-product-name').value.trim();
     const photoId = codeToPhotoId(manualCode) || generatePhotoId();
     const now = new Date().toISOString();
-    const rawLocation = $('#field-location').value.trim();
+    const locSelect = $('#field-location').value;
+    const rawLocation =
+      locSelect === 'manual input'
+        ? ($('#field-location-manual').value.trim() || 'gudang bbi')
+        : locSelect;
     // Produk yang sudah di-edit otomatis dipindahkan ke gudang bbi
     const finalLocation = isEdit ? (rawLocation || 'gudang bbi') : rawLocation;
 
@@ -423,6 +440,7 @@
       createdAt: existing ? existing.createdAt : now,
       updatedAt: now,
       edited: isEdit ? true : Boolean(existing?.edited),
+      marked: Boolean(existing?.marked),
       syncStatus: 'pending',
     };
 
@@ -621,6 +639,7 @@
           merged++;
         } else if (local.syncStatus === 'synced' && remoteTime > localTime + 2000) {
           // Hanya timpa data lokal jika data di server benar-benar lebih baru (>2 detik)
+          remote.marked = Boolean(local.marked);
           await BBIStockDB.saveItem(remote);
           merged++;
         } else if (remote.photoUrl && !local.photoUrl) {
@@ -983,9 +1002,10 @@
         const condClass = it.condition === 'barang overall bagus' ? 'cond-good' : 'cond-warn';
         const syncClass = it.syncStatus === 'synced' ? 'sync-ok' : 'sync-pending';
         const syncLabel = it.syncStatus === 'synced' ? 'Synced' : 'Pending';
+        const isMarked = Boolean(it.marked);
 
         return `
-          <article class="product-card">
+          <article class="product-card ${isMarked ? 'is-marked' : ''}" data-card-edit="${escapeHtml(it.id)}">
             ${photoHtml}
             <div class="product-body">
               <div>
@@ -1008,7 +1028,10 @@
               </div>
               <div class="product-actions">
                 <span class="activity-time">${formatTimeAgo(it.updatedAt)}</span>
-                <button class="btn-edit-sm" data-edit="${escapeHtml(it.id)}">Edit / Revisi</button>
+                <div class="product-action-btns">
+                  <button type="button" class="btn-mark-done ${isMarked ? 'active' : ''}" data-mark="${escapeHtml(it.id)}">${isMarked ? '✓ Tertandai' : '○ Tandai'}</button>
+                  <button type="button" class="btn-edit-sm" data-edit="${escapeHtml(it.id)}">Edit</button>
+                </div>
               </div>
             </div>
           </article>
@@ -1026,12 +1049,26 @@
     container.innerHTML = state.history.map((h) => renderHistoryRow(h)).join('');
   }
 
+  let currentZoom = 1;
+
+  function applyLightboxZoom() {
+    const img = $('#lightbox-img');
+    const level = $('#zoom-level');
+    if (img) {
+      img.style.transform = `scale(${currentZoom})`;
+      img.style.cursor = currentZoom > 1 ? 'zoom-out' : 'zoom-in';
+    }
+    if (level) level.textContent = `${Math.round(currentZoom * 100)}%`;
+  }
+
   function openLightbox(itemId) {
     const item = state.items.find((x) => x.id === itemId);
     if (!item) return;
     const imgSrc = resolvePhotoSrc(item);
     if (!imgSrc) return;
 
+    currentZoom = 1;
+    applyLightboxZoom();
     $('#lightbox-title').textContent = `${item.manualCode} (${codeToPhotoId(item.manualCode) || item.photoId})`;
     $('#lightbox-img').src = imgSrc;
     $('#lightbox-meta').textContent = `${item.category} • ${item.type} • ${item.condition} • ${item.length}×${item.width}×${item.height} cm`;
@@ -1063,15 +1100,35 @@
         return;
       }
 
+      const lbEl = e.target.closest('[data-lightbox]');
+      if (lbEl) {
+        openLightbox(lbEl.dataset.lightbox);
+        return;
+      }
+
+      const markBtn = e.target.closest('[data-mark]');
+      if (markBtn) {
+        const id = markBtn.dataset.mark;
+        const it = state.items.find((x) => x.id === id);
+        if (it) {
+          it.marked = !it.marked;
+          BBIStockDB.saveItem(it).then(() => {
+            renderProducts();
+            toast(it.marked ? `${it.manualCode} ditandai terinput` : `Tanda ${it.manualCode} dilepas`, 'info', 1600);
+          });
+        }
+        return;
+      }
+
       const editBtn = e.target.closest('[data-edit]');
       if (editBtn) {
         openModalForEdit(editBtn.dataset.edit);
         return;
       }
 
-      const lbEl = e.target.closest('[data-lightbox]');
-      if (lbEl) {
-        openLightbox(lbEl.dataset.lightbox);
+      const cardEl = e.target.closest('[data-card-edit]');
+      if (cardEl) {
+        openModalForEdit(cardEl.dataset.cardEdit);
         return;
       }
 
@@ -1103,9 +1160,36 @@
     $('#btn-fab-add').addEventListener('click', openModalForNew);
     $('#btn-hero-add').addEventListener('click', openModalForNew);
     $('#btn-close-modal').addEventListener('click', closeModal);
+    $('#item-modal').addEventListener('click', (e) => {
+      if (e.target.id === 'item-modal') closeModal();
+    });
     $('#btn-close-lightbox').addEventListener('click', () => $('#lightbox-modal').classList.add('hidden'));
     $('#lightbox-modal').addEventListener('click', (e) => {
       if (e.target.id === 'lightbox-modal') $('#lightbox-modal').classList.add('hidden');
+    });
+    $('#btn-zoom-in').addEventListener('click', () => {
+      currentZoom = Math.min(3, +(currentZoom + 0.5).toFixed(1));
+      applyLightboxZoom();
+    });
+    $('#btn-zoom-out').addEventListener('click', () => {
+      currentZoom = Math.max(1, +(currentZoom - 0.5).toFixed(1));
+      applyLightboxZoom();
+    });
+    $('#lightbox-img').addEventListener('click', () => {
+      currentZoom = currentZoom >= 2.5 ? 1 : +(currentZoom + 1).toFixed(1);
+      applyLightboxZoom();
+    });
+    $('#photo-preview').addEventListener('click', () => {
+      if (state.editingId) openLightbox(state.editingId);
+    });
+
+    // Ukuran L, W, H otomatis kosong saat diklik jika bernilai 0
+    ['#field-l', '#field-w', '#field-h'].forEach((sel) => {
+      const el = $(sel);
+      if (!el) return;
+      el.addEventListener('focus', () => {
+        if (el.value === '0') el.value = '';
+      });
     });
 
     $('#btn-profile').addEventListener('click', () => navigate('settings'));
@@ -1122,11 +1206,16 @@
       $('#field-photo-id').value = codeToPhotoId(upper);
     });
 
-    // Condition manual input toggle
+    // Condition & Location manual input toggle
     $('#field-condition').addEventListener('change', (e) => {
       const isManual = e.target.value === 'manual input';
       $('#manual-condition-wrap').classList.toggle('hidden', !isManual);
       $('#field-condition-manual').required = isManual;
+    });
+    $('#field-location').addEventListener('change', (e) => {
+      const isManual = e.target.value === 'manual input';
+      $('#manual-location-wrap').classList.toggle('hidden', !isManual);
+      $('#field-location-manual').required = isManual;
     });
 
     // Form submit & delete
