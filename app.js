@@ -1006,32 +1006,34 @@
 
         return `
           <article class="product-card ${isMarked ? 'is-marked' : ''}" data-card-edit="${escapeHtml(it.id)}">
-            ${photoHtml}
-            <div class="product-body">
-              <div>
+            <div class="product-header">
+              ${photoHtml}
+              <div class="product-head-info">
                 <div class="product-top">
                   <span class="product-code">${escapeHtml(it.manualCode)}</span>
                   <span class="tag ${syncClass}">${syncLabel}</span>
                 </div>
                 <div class="product-photo-id">${escapeHtml(codeToPhotoId(it.manualCode) || it.photoId)}</div>
-                ${it.productName ? `<div class="product-name" style="font-size:12px;font-weight:600;color:#334155;margin-top:2px;">${escapeHtml(it.productName)}</div>` : ''}
-                <div class="product-tags">
-                  <span class="tag">${escapeHtml(it.category)}</span>
-                  <span class="tag">${escapeHtml(it.type)}</span>
-                  <span class="tag ${condClass}">${escapeHtml(it.condition)}</span>
-                  <span class="tag ${isVerifiedItem(it) ? 'sync-ok' : 'sync-pending'}">${isVerifiedItem(it) ? 'Terverifikasi' : 'Belum Lengkap'}</span>
-                </div>
-                <div class="product-dims">
-                  📐 ${it.length || 0} × ${it.width || 0} × ${it.height || 0} cm • Qty: ${it.qty || 1}
-                  ${it.location ? ` • 📍 ${escapeHtml(it.location)}` : ''}
-                </div>
+                ${it.productName ? `<div class="product-name">${escapeHtml(it.productName)}</div>` : ''}
               </div>
-              <div class="product-actions">
-                <span class="activity-time">${formatTimeAgo(it.updatedAt)}</span>
-                <div class="product-action-btns">
-                  <button type="button" class="btn-mark-done ${isMarked ? 'active' : ''}" data-mark="${escapeHtml(it.id)}">${isMarked ? '✓ Tertandai' : '○ Tandai'}</button>
-                  <button type="button" class="btn-edit-sm" data-edit="${escapeHtml(it.id)}">Edit</button>
-                </div>
+            </div>
+            <div class="product-meta-block">
+              <div class="product-tags">
+                <span class="tag">${escapeHtml(it.category)}</span>
+                <span class="tag">${escapeHtml(it.type)}</span>
+                <span class="tag ${condClass}">${escapeHtml(it.condition)}</span>
+                <span class="tag ${isVerifiedItem(it) ? 'sync-ok' : 'sync-pending'}">${isVerifiedItem(it) ? 'Terverifikasi' : 'Belum Lengkap'}</span>
+              </div>
+              <div class="product-dims">
+                📐 ${it.length || 0} × ${it.width || 0} × ${it.height || 0} cm • Qty: ${it.qty || 1}
+                ${it.location ? ` • 📍 ${escapeHtml(it.location)}` : ''}
+              </div>
+            </div>
+            <div class="product-actions">
+              <span class="activity-time">${formatTimeAgo(it.updatedAt)}</span>
+              <div class="product-action-btns">
+                <button type="button" class="btn-mark-done ${isMarked ? 'active' : ''}" data-mark="${escapeHtml(it.id)}">${isMarked ? '✓ Tertandai' : '○ Tandai'}</button>
+                <button type="button" class="btn-edit-sm" data-edit="${escapeHtml(it.id)}">Edit</button>
               </div>
             </div>
           </article>
