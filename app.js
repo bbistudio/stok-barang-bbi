@@ -640,6 +640,9 @@
         } else if (local.syncStatus === 'synced' && remoteTime > localTime + 2000) {
           // Hanya timpa data lokal jika data di server benar-benar lebih baru (>2 detik)
           remote.marked = Boolean(local.marked);
+          if (!remote.productName && local.productName) {
+            remote.productName = local.productName;
+          }
           await BBIStockDB.saveItem(remote);
           merged++;
         } else if (remote.photoUrl && !local.photoUrl) {
