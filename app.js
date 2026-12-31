@@ -638,12 +638,18 @@
           await BBIStockDB.saveItem(remote);
           merged++;
         } else if (local.syncStatus === 'synced' && remoteTime > localTime + 2000) {
-          // Hanya timpa data lokal jika data di server benar-benar lebih baru (>2 detik)
-          remote.marked = Boolean(local.marked);
-          if (!remote.productName && local.productName) {
-            remote.productName = local.productName;
-          }
-          await BBIStockDB.saveItem(remote);
+          // Jangan pernah menurunkan status item yang sudah terverifikasi/dinamai/ditandai di perangkat ini
+          const mergedItem = {
+            ...remote,
+            marked: Boolean(local.marked),
+            edited: Boolean(local.edited || remote.edited),
+            productName: remote.productName || local.productName || '',
+            length: Number(remote.length) > 0 ? remote.length : (local.length || 0),
+            width: Number(remote.width) > 0 ? remote.width : (local.width || 0),
+            height: Number(remote.height) > 0 ? remote.height : (local.height || 0),
+            location: remote.location || local.location || '',
+          };
+          await BBIStockDB.saveItem(mergedItem);
           merged++;
         } else if (remote.photoUrl && !local.photoUrl) {
           // Jangan timpa hasil edit lokal; cukup lengkapi URL foto Drive jika belum ada

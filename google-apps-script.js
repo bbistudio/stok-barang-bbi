@@ -177,8 +177,8 @@ function listAllItems() {
       location: String(r[13] || ''),
       notes: String(r[14] || ''),
       operator: String(r[15] || ''),
-      createdAt: r[16] ? new Date(r[16]).toISOString() : new Date().toISOString(),
-      updatedAt: r[17] ? new Date(r[17]).toISOString() : new Date().toISOString(),
+      createdAt: r[16] ? new Date(r[16]).toISOString() : '',
+      updatedAt: r[17] ? new Date(r[17]).toISOString() : '',
       syncStatus: 'synced',
     }));
 
