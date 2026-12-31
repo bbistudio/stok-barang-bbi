@@ -243,44 +243,41 @@
 
         <div class="section-card">
           <div class="section-header">
-            <h2 class="card-title">Database Supabase (Cepat & Live)</h2>
-            <label class="switch">
-              <input type="checkbox" id="setting-autosync" checked />
-              <span class="slider"></span>
-            </label>
+            <h2 class="card-title">🔥 Database Firebase (Real-Time)</h2>
+            <span id="firebase-status-pill" class="sync-pill offline">Belum Diatur</span>
           </div>
           <p class="helper-text">
-            Gunakan <strong>Supabase</strong> sebagai database utama agar aplikasi ringan, sinkron instan di semua HP/akun, dengan format kolom yang sama persis dengan Google Sheet.
+            Gunakan Firebase Firestore agar sinkronisasi antar HP Android, Web, dan akun berbeda berjalan instan (real-time), ringan, dan format datanya sama persis dengan Google Sheet.
           </p>
           <div class="form-group">
-            <label for="setting-supabase-url">Supabase Project URL</label>
-            <input type="url" id="setting-supabase-url" placeholder="https://xxxxx.supabase.co" />
+            <label for="setting-firebase-config">Firebase Config (JSON / dari Firebase Console)</label>
+            <textarea id="setting-firebase-config" rows="4" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}'></textarea>
           </div>
-          <div class="form-group">
-            <label for="setting-supabase-key">Supabase Anon Public Key</label>
-            <input type="text" id="setting-supabase-key" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." />
-          </div>
-          <div class="btn-row" style="margin-bottom:10px;">
-            <button id="btn-save-supabase" class="btn-primary">Simpan & Tes Supabase</button>
-            <button id="btn-migrate-supabase" class="btn-secondary">Migrasi Data ke Supabase</button>
+          <div class="btn-row">
+            <button id="btn-save-firebase" class="btn-primary">Simpan & Hubungkan</button>
+            <button id="btn-migrate-firebase" class="btn-secondary">Migrasi Semua Data</button>
           </div>
           <details class="guide-details">
-            <summary>Cara Setup Supabase (1 Menit)</summary>
+            <summary>Cara Aktifkan Firebase (Gratis & Cepat)</summary>
             <ol>
-              <li>Buat project gratis di <strong>supabase.com</strong>.</li>
-              <li>Buka menu <strong>SQL Editor → New query</strong>, lalu jalankan isi file <code>supabase-schema.sql</code> (otomatis membuat tabel <code>stok_bbi</code> + bucket foto <code>bbi-fotos</code>).</li>
-              <li>Buka <strong>Project Settings → API</strong>, salin <strong>Project URL</strong> dan <strong>anon public key</strong> ke kolom di atas.</li>
-              <li>Klik <strong>Simpan & Tes Supabase</strong>, lalu klik <strong>Migrasi Data ke Supabase</strong> untuk memindahkan semua data yang sudah ada.</li>
+              <li>Buka <a href="https://console.firebase.google.com/" target="_blank" rel="noopener">Firebase Console</a> → buat/pilih project.</li>
+              <li>Aktifkan <strong>Build → Authentication → Sign-in method → Anonymous</strong>.</li>
+              <li>Aktifkan <strong>Build → Firestore Database → Create database</strong>, lalu tempel isi file <code>firestore.rules</code> ke tab <strong>Rules</strong>.</li>
+              <li>Buka <strong>Project Settings (⚙️) → Your apps → Web (&lt;/&gt;)</strong>, salin <code>firebaseConfig</code> lalu tempel di kolom di atas.</li>
             </ol>
           </details>
         </div>
 
         <div class="section-card">
           <div class="section-header">
-            <h2 class="card-title">Google Spreadsheet (Cadangan / Mirror)</h2>
+            <h2 class="card-title">Sinkronisasi Google Spreadsheet</h2>
+            <label class="switch">
+              <input type="checkbox" id="setting-autosync" checked />
+              <span class="slider"></span>
+            </label>
           </div>
           <p class="helper-text">
-            Opsional: tetap simpan URL Apps Script jika ingin menarik data lama atau cadangan ke Google Sheet.
+            Aktifkan Auto-Sync agar setiap input baru atau revisi langsung terkirim ke Google Spreadsheet Anda secara otomatis.
           </p>
           <div class="form-group">
             <label for="setting-gas-url">URL Web App Google Apps Script</label>
@@ -291,9 +288,19 @@
             <label for="setting-sync-photo">Ikutkan data foto terkompresi saat sync</label>
           </div>
           <div class="btn-row">
-            <button id="btn-save-sync" class="btn-primary">Simpan & Tes Google Sheet</button>
+            <button id="btn-save-sync" class="btn-primary">Simpan & Tes Koneksi</button>
             <button id="btn-sync-all" class="btn-secondary">Sync Semua Pending</button>
           </div>
+          <details class="guide-details">
+            <summary>Cara Hubungkan ke Google Spreadsheet (1 Menit)</summary>
+            <ol>
+              <li>Buka Google Spreadsheet Anda → klik menu <strong>Extensions → Apps Script</strong>.</li>
+              <li>Salin isi file <code>google-apps-script.js</code> dari repositori ini dan tempel ke editor Apps Script.</li>
+              <li>Klik <strong>Deploy → New deployment → Web app</strong>.</li>
+              <li>Set <em>Execute as</em>: <strong>Me</strong>, dan <em>Who has access</em>: <strong>Anyone</strong>.</li>
+              <li>Salin URL Web App yang muncul, lalu tempel di kolom di atas.</li>
+            </ol>
+          </details>
         </div>
 
         <div class="section-card">
@@ -557,6 +564,7 @@
   </div>
 
   <script src="db.js"></script>
+  <script src="firebase-sync.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

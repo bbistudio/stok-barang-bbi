@@ -1,0 +1,146 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: stok_bbi
+// Document ID: {itemId} (matches the document's `id` field)
+// Fields:
+//   - id: string (required, immutable, non-empty, <= 128 chars, must equal itemId)
+//   - photoId: string (required, <= 128 chars)
+//   - photoUrl: string (required, <= 2048 chars, empty string or http(s) URL)
+//   - photoDataUrl: string (optional, <= 210000 chars [~150KB binary], empty string or data:image/*)
+//   - manualCode: string (required, non-empty, 1..64 chars)
+//   - productName: string (required, <= 200 chars)
+//   - category: string (required, <= 100 chars)
+//   - type: string (required, <= 100 chars)
+//   - condition: string (required, <= 100 chars)
+//   - length: number (required, >= 0, <= 1000000)
+//   - width: number (required, >= 0, <= 1000000)
+//   - height: number (required, >= 0, <= 1000000)
+//   - dimensions: string (required, <= 100 chars)
+//   - qty: number (required, >= 1, <= 1000000)
+//   - location: string (required, <= 150 chars)
+//   - notes: string (required, <= 2000 chars)
+//   - operator: string (required, <= 100 chars)
+//   - createdAt: string (required, immutable, ISO 8601 date string, <= 64 chars)
+//   - updatedAt: string (required, ISO 8601 date string, <= 64 chars)
+//   - edited: bool (required)
+//   - marked: bool (required)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the user is authenticated (Firebase Anonymous Auth or Google Auth)
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Validate required fields exist
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only allowed fields (no schema pollution)
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate immutable fields have not changed on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate ISO 8601 date string format (YYYY-MM-DDTHH:MM:SS...)
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() <= 64 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}.*Z?$");
+    }
+
+    // Validate URL field (allows empty string or http/https URL)
+    function isValidPhotoUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url == '' || url.matches("^https?://.*"));
+    }
+
+    // Validate optional compressed base64 dataUrl (max ~150KB binary -> ~210,000 base64 chars)
+    function isValidOptionalPhotoDataUrl(data) {
+      return !('photoDataUrl' in data) ||
+        (data.photoDataUrl is string &&
+         data.photoDataUrl.size() <= 210000 &&
+         (data.photoDataUrl == '' || data.photoDataUrl.matches("^data:image/.*")));
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidStokItem(data, itemId) {
+      let requiredFields = [
+        'id', 'photoId', 'photoUrl', 'manualCode', 'productName',
+        'category', 'type', 'condition', 'length', 'width', 'height',
+        'dimensions', 'qty', 'location', 'notes', 'operator',
+        'createdAt', 'updatedAt', 'edited', 'marked'
+      ];
+      let allowedFields = [
+        'id', 'photoId', 'photoUrl', 'photoDataUrl', 'manualCode', 'productName',
+        'category', 'type', 'condition', 'length', 'width', 'height',
+        'dimensions', 'qty', 'location', 'notes', 'operator',
+        'createdAt', 'updatedAt', 'edited', 'marked'
+      ];
+
+      return hasOnlyAllowedFields(data, allowedFields) &&
+        hasRequiredFields(data, requiredFields) &&
+        data.id is string && data.id == itemId && data.id.size() >= 1 && data.id.size() <= 128 &&
+        data.photoId is string && data.photoId.size() <= 128 &&
+        isValidPhotoUrl(data.photoUrl) &&
+        isValidOptionalPhotoDataUrl(data) &&
+        data.manualCode is string && data.manualCode.size() >= 1 && data.manualCode.size() <= 64 &&
+        data.productName is string && data.productName.size() <= 200 &&
+        data.category is string && data.category.size() <= 100 &&
+        data.type is string && data.type.size() <= 100 &&
+        data.condition is string && data.condition.size() <= 100 &&
+        data.length is number && data.length >= 0 && data.length <= 1000000 &&
+        data.width is number && data.width >= 0 && data.width <= 1000000 &&
+        data.height is number && data.height >= 0 && data.height <= 1000000 &&
+        data.dimensions is string && data.dimensions.size() <= 100 &&
+        data.qty is number && data.qty >= 1 && data.qty <= 1000000 &&
+        data.location is string && data.location.size() <= 150 &&
+        data.notes is string && data.notes.size() <= 2000 &&
+        data.operator is string && data.operator.size() <= 100 &&
+        isValidDateString(data.createdAt) &&
+        isValidDateString(data.updatedAt) &&
+        data.edited is bool &&
+        data.marked is bool;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    match /stok_bbi/{itemId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && isValidStokItem(request.resource.data, itemId);
+      allow update: if isAuthenticated() &&
+        isValidStokItem(request.resource.data, itemId) &&
+        areImmutableFieldsUnchanged(['id', 'createdAt']);
+      allow delete: if isAuthenticated();
+    }
+
+    // Default deny all other collections and documents
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

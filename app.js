@@ -9,8 +9,7 @@
 
   const SETTINGS_KEY = 'bbi_stok_settings_v1';
   const DEFAULT_GAS_URL = 'https://script.google.com/macros/s/AKfycbxK2WI8JlyEr2oxfHrRSrh6eqDlBhxpYwqpTbtsN8Nbx7d8pl6ndiCNlIe7mW7v38jd/exec';
-  const DEFAULT_SUPABASE_URL = '';
-  const DEFAULT_SUPABASE_KEY = '';
+  const DEFAULT_FIREBASE_CONFIG = null;
 
   const state = {
     items: [],
@@ -18,9 +17,8 @@
     history: [],
     settings: {
       userName: 'Tim Gudang BBI',
-      supabaseUrl: DEFAULT_SUPABASE_URL,
-      supabaseKey: DEFAULT_SUPABASE_KEY,
       gasUrl: DEFAULT_GAS_URL,
+      firebaseConfig: DEFAULT_FIREBASE_CONFIG,
       autoSync: true,
       syncPhoto: true,
     },
@@ -115,6 +113,7 @@
     if (!item) return '';
     const localPhoto = state.photos.get(item.photoId);
     if (localPhoto?.dataUrl) return localPhoto.dataUrl;
+    if (item.photoDataUrl) return item.photoDataUrl;
     if (!item.photoUrl) return '';
     const m = item.photoUrl.match(/[?&]id=([^&]+)/) || item.photoUrl.match(/\/d\/([^/=]+)/);
     if (m) {
@@ -165,8 +164,6 @@
     const name = state.settings.userName || 'Tim Gudang BBI';
     $('#user-display-name').textContent = name;
     $('#setting-user-name').value = name;
-    if ($('#setting-supabase-url')) $('#setting-supabase-url').value = state.settings.supabaseUrl || '';
-    if ($('#setting-supabase-key')) $('#setting-supabase-key').value = state.settings.supabaseKey || '';
     $('#setting-gas-url').value = state.settings.gasUrl || '';
     $('#setting-autosync').checked = !!state.settings.autoSync;
     $('#setting-sync-photo').checked = !!state.settings.syncPhoto;
@@ -179,9 +176,30 @@
       .join('');
     $('#avatar-initials').textContent = initials || 'BB';
 
+    const cfgEl = $('#setting-firebase-config');
+    if (cfgEl) {
+      cfgEl.value = state.settings.firebaseConfig
+        ? JSON.stringify(state.settings.firebaseConfig, null, 2)
+        : '';
+    }
+
+    const fbPill = $('#firebase-status-pill');
+    if (fbPill) {
+      if (window.BBIFirebase?.isConnected()) {
+        fbPill.textContent = 'Terhubung';
+        fbPill.className = 'sync-pill online';
+      } else if (window.BBIFirebase?.isValidConfig(state.settings.firebaseConfig)) {
+        fbPill.textContent = 'Siap';
+        fbPill.className = 'sync-pill syncing';
+      } else {
+        fbPill.textContent = 'Belum Diatur';
+        fbPill.className = 'sync-pill offline';
+      }
+    }
+
     const pill = $('#sync-pill');
-    if (useSupabase()) {
-      pill.textContent = state.settings.autoSync ? '⚡ Supabase' : 'Supabase';
+    if (window.BBIFirebase?.isConnected()) {
+      pill.textContent = '🔥 Live DB';
       pill.className = 'sync-pill online';
     } else if (state.settings.gasUrl) {
       pill.textContent = state.settings.autoSync ? '● Live' : 'Siap Sync';
@@ -190,17 +208,6 @@
       pill.textContent = 'Lokal';
       pill.className = 'sync-pill offline';
     }
-  }
-
-  function useSupabase() {
-    return Boolean(
-      String(state.settings.supabaseUrl || '').trim() &&
-      String(state.settings.supabaseKey || '').trim()
-    );
-  }
-
-  function hasRemoteBackend() {
-    return useSupabase() || Boolean(String(state.settings.gasUrl || '').trim());
   }
 
   // ---------- Navigation ----------
@@ -497,7 +504,7 @@
       closeModal();
       toast(isEdit ? `Revisi ${item.manualCode} tersimpan` : `Stok ${item.manualCode} tersimpan`, 'success');
 
-      if (hasRemoteBackend() && state.settings.autoSync && navigator.onLine) {
+      if (state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
         syncAllPending(true);
       }
     } catch (err) {
@@ -535,198 +542,113 @@
       closeModal();
       toast(`Stok ${item.manualCode} dihapus`, 'info');
 
-      if (state.settings.autoSync && navigator.onLine) {
-        if (useSupabase()) {
-          supabaseDelete(item.id).catch(() => {});
-        } else if (state.settings.gasUrl) {
-          fetch(state.settings.gasUrl, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-            body: JSON.stringify({ action: 'delete', id: item.id }),
-          }).catch(() => {});
-        }
+      if (window.BBIFirebase?.isConnected()) {
+        window.BBIFirebase.deleteItem(item.id).catch(() => {});
+      }
+      if (state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
+        fetch(state.settings.gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({ action: 'delete', id: item.id }),
+        }).catch(() => {});
       }
     } finally {
       showProgress(false);
     }
   }
 
-  // ---------- Supabase REST + Storage (Format 1:1 Google Sheet) ----------
-  function sbHeaders(extra = {}) {
-    const key = state.settings.supabaseKey.trim();
-    return {
-      apikey: key,
-      Authorization: `Bearer ${key}`,
-      ...extra,
-    };
+  // ---------- Firebase Real-Time Sync ----------
+  function parseFirebaseConfigInput(rawText) {
+    const text = String(rawText || '').trim();
+    if (!text) return null;
+    try {
+      return JSON.parse(text);
+    } catch (_) {
+      // Izinkan paste langsung objek JS dari Firebase Console: { apiKey: "...", ... }
+      const match = text.match(/\{[\s\S]*\}/);
+      if (!match) return null;
+      const jsonified = match[0]
+        .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":')
+        .replace(/'/g, '"')
+        .replace(/,\s*}/g, '}');
+      return JSON.parse(jsonified);
+    }
   }
 
-  function sbBaseUrl() {
-    return state.settings.supabaseUrl.trim().replace(/\/+$/, '');
-  }
-
-  function itemToSupabaseRow(item, photoUrlOverride) {
-    const photoUrl = photoUrlOverride ?? item.photoUrl ?? '';
-    return {
-      id_sistem: item.id,
-      id_foto: item.photoId || codeToPhotoId(item.manualCode) || '',
-      preview_foto: photoUrl ? `=IMAGE("${photoUrl}")` : '',
-      url_foto_drive: photoUrl,
-      kode_manual: item.manualCode || '',
-      nama_produk: item.productName || '',
-      kategori: item.category || 'chair',
-      type: item.type || 'std product',
-      kondisi: item.condition || 'barang overall bagus',
-      l_cm: Number(item.length) || 0,
-      w_cm: Number(item.width) || 0,
-      h_cm: Number(item.height) || 0,
-      ukuran_lxwxh: `${Number(item.length) || 0}x${Number(item.width) || 0}x${Number(item.height) || 0}`,
-      qty: Math.max(1, Number(item.qty) || 1),
-      lokasi: item.location || '',
-      catatan: item.notes || '',
-      petugas: item.operator || 'Tim Gudang BBI',
-      waktu_input: item.createdAt || new Date().toISOString(),
-      waktu_update: item.updatedAt || new Date().toISOString(),
-      marked: Boolean(item.marked),
-      edited: Boolean(item.edited),
-    };
-  }
-
-  function supabaseRowToItem(r) {
-    return {
-      id: String(r.id_sistem),
-      photoId: String(r.id_foto || ''),
-      photoUrl: String(r.url_foto_drive || ''),
-      manualCode: String(r.kode_manual || ''),
-      productName: String(r.nama_produk || ''),
-      category: String(r.kategori || 'chair'),
-      type: String(r.type || 'std product'),
-      condition: String(r.kondisi || 'barang overall bagus'),
-      length: Number(r.l_cm) || 0,
-      width: Number(r.w_cm) || 0,
-      height: Number(r.h_cm) || 0,
-      qty: Math.max(1, Number(r.qty) || 1),
-      location: String(r.lokasi || ''),
-      notes: String(r.catatan || ''),
-      operator: String(r.petugas || ''),
-      createdAt: r.waktu_input || '',
-      updatedAt: r.waktu_update || '',
-      marked: Boolean(r.marked),
-      edited: Boolean(r.edited),
-      syncStatus: 'synced',
-    };
-  }
-
-  async function uploadPhotoToSupabase(photoId, dataUrl) {
-    if (!dataUrl || !dataUrl.startsWith('data:image/')) return '';
-    const base64 = dataUrl.split(',')[1];
-    const bin = atob(base64);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    const blob = new Blob([bytes], { type: 'image/jpeg' });
-    const safeName = encodeURIComponent(`${photoId}.jpg`);
-
-    const res = await fetch(`${sbBaseUrl()}/storage/v1/object/bbi-fotos/${safeName}`, {
-      method: 'POST',
-      headers: sbHeaders({
-        'Content-Type': 'image/jpeg',
-        'x-upsert': 'true',
-      }),
-      body: blob,
-    });
-    if (!res.ok) throw new Error(`Storage HTTP ${res.status}`);
-    return `${sbBaseUrl()}/storage/v1/object/public/bbi-fotos/${safeName}?v=${Date.now()}`;
-  }
-
-  async function supabaseUpsert(item) {
-    let photoUrl = item.photoUrl || '';
-    const localPhoto = state.settings.syncPhoto ? state.photos.get(item.photoId) : null;
-    if (localPhoto?.dataUrl && (!photoUrl || photoUrl.includes('supabase.co') || item.syncStatus === 'pending')) {
-      try {
-        photoUrl = await uploadPhotoToSupabase(item.photoId || codeToPhotoId(item.manualCode), localPhoto.dataUrl);
-      } catch (photoErr) {
-        console.warn('Supabase photo upload warning:', photoErr);
-      }
+  async function initFirebaseSync() {
+    if (!window.BBIFirebase || !window.BBIFirebase.isValidConfig(state.settings.firebaseConfig)) {
+      applySettingsToUI();
+      return false;
     }
 
-    const row = itemToSupabaseRow(item, photoUrl);
-    const res = await fetch(`${sbBaseUrl()}/rest/v1/stok_bbi?on_conflict=id_sistem`, {
-      method: 'POST',
-      headers: sbHeaders({
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates,return=minimal',
-      }),
-      body: JSON.stringify(row),
-    });
-    if (!res.ok) {
-      const txt = await res.text().catch(() => '');
-      throw new Error(`Supabase HTTP ${res.status}: ${txt}`);
+    try {
+      await window.BBIFirebase.connect(state.settings.firebaseConfig, {
+        onReady: () => {
+          applySettingsToUI();
+        },
+        onError: (err) => {
+          toast(`Firebase error: ${err?.message || 'cek Rules / Auth'}`, 'error');
+          applySettingsToUI();
+        },
+        onSnapshotItems: async (changes) => {
+          if (!changes || changes.length === 0) return;
+          const localMap = new Map(state.items.map((it) => [it.id, it]));
+          let changed = 0;
+
+          for (const ch of changes) {
+            if (ch.type === 'removed') {
+              if (localMap.has(ch.data.id)) {
+                await BBIStockDB.deleteItem(ch.data.id);
+                changed++;
+              }
+              continue;
+            }
+
+            const remote = ch.data;
+            const local = localMap.get(remote.id);
+            const remoteTime = new Date(remote.updatedAt || 0).getTime();
+            const localTime = local ? new Date(local.updatedAt || 0).getTime() : 0;
+
+            if (remote.photoDataUrl && remote.photoId && !state.photos.has(remote.photoId)) {
+              const photoRec = {
+                photoId: remote.photoId,
+                dataUrl: remote.photoDataUrl,
+                compressedSize: Math.round((remote.photoDataUrl.length * 3) / 4),
+                updatedAt: remote.updatedAt || new Date().toISOString(),
+              };
+              await BBIStockDB.savePhoto(photoRec);
+              state.photos.set(remote.photoId, photoRec);
+            }
+
+            if (!local || (local.syncStatus === 'synced' && remoteTime >= localTime)) {
+              const cleanRemote = { ...remote };
+              delete cleanRemote.photoDataUrl;
+              await BBIStockDB.saveItem(cleanRemote);
+              changed++;
+            }
+          }
+
+          if (changed > 0) {
+            await reloadData();
+          }
+        },
+      });
+      applySettingsToUI();
+      return true;
+    } catch (err) {
+      console.error('Firebase init failed:', err);
+      toast(`Gagal hubungkan Firebase: ${err.message}`, 'error');
+      applySettingsToUI();
+      return false;
     }
-    item.photoUrl = photoUrl;
-    item.syncStatus = 'synced';
-    await BBIStockDB.saveItem(item);
-    return true;
   }
 
-  async function supabaseDelete(id) {
-    const res = await fetch(`${sbBaseUrl()}/rest/v1/stok_bbi?id_sistem=eq.${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      headers: sbHeaders(),
-    });
-    return res.ok;
-  }
-
-  async function pullFromSupabase(silent = false, force = false) {
-    const res = await fetch(`${sbBaseUrl()}/rest/v1/stok_bbi?select=*&order=waktu_update.desc`, {
-      method: 'GET',
-      headers: sbHeaders(),
-    });
-    if (!res.ok) return 0;
-    const rows = await res.json().catch(() => null);
-    if (!Array.isArray(rows)) return 0;
-
-    const remoteItems = rows.map(supabaseRowToItem);
-    const sig = remoteItems.map((it) => `${it.id}@${it.updatedAt}@${it.marked ? 1 : 0}`).join('|');
-    if (!force && sig === lastRemoteSignature) return 0;
-    lastRemoteSignature = sig;
-
-    const localMap = new Map(state.items.map((it) => [it.id, it]));
-    const remoteMap = new Map(remoteItems.map((it) => [it.id, it]));
-    let merged = 0;
-
-    for (const remote of remoteItems) {
-      const local = localMap.get(remote.id);
-      const remoteTime = new Date(remote.updatedAt || 0).getTime();
-      const localTime = local ? new Date(local.updatedAt || 0).getTime() : 0;
-
-      if (!local) {
-        await BBIStockDB.saveItem(remote);
-        merged++;
-      } else if (local.syncStatus === 'synced' && (remoteTime > localTime + 1000 || remote.marked !== Boolean(local.marked))) {
-        await BBIStockDB.saveItem(remote);
-        merged++;
-      }
-    }
-
-    for (const local of state.items) {
-      if (local.syncStatus === 'synced' && !remoteMap.has(local.id)) {
-        await BBIStockDB.deleteItem(local.id);
-        if (local.photoId) await BBIStockDB.deletePhoto(local.photoId);
-        merged++;
-      }
-    }
-
-    if (merged > 0) {
-      await reloadData();
-      if (!silent) toast(`Supabase sync: ${merged} perubahan`, 'success');
-    }
-    return merged;
-  }
-
-  // ---------- Auto-Sync Router (Supabase utama, Google Sheet cadangan) ----------
+  // ---------- Firebase & Google Spreadsheet Auto-Sync ----------
   async function syncSingleItem(item, silent = false) {
-    if (!hasRemoteBackend()) return false;
+    const fbConnected = window.BBIFirebase?.isConnected();
+    if (!fbConnected && !state.settings.gasUrl) return false;
+
     const pill = $('#sync-pill');
     const iconSync = $('#icon-sync');
     pill.textContent = 'Syncing...';
@@ -735,54 +657,47 @@
     showProgress(true);
 
     try {
-      if (useSupabase()) {
-        await supabaseUpsert(item);
-        await reloadData();
-        if (!silent) toast(`Tersinkron ke Supabase: ${item.manualCode}`, 'success');
-        return true;
-      }
       const photo = state.settings.syncPhoto ? state.photos.get(item.photoId) : null;
-      const payload = {
-        action: 'upsert',
-        item: {
-          ...item,
-          dimensions: `${item.length}x${item.width}x${item.height}`,
-          photoDataUrl: photo?.dataUrl || '',
-        },
-      };
 
-      let res;
-      try {
-        res = await fetch(state.settings.gasUrl, {
-          method: 'POST',
-          redirect: 'follow',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload),
-        });
-      } catch (corsErr) {
-        // Fallback no-cors untuk browser HP yang memblokir redirect response
-        await fetch(state.settings.gasUrl, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify(payload),
-        });
-        item.syncStatus = 'synced';
-        await BBIStockDB.saveItem(item);
-        await reloadData();
-        if (!silent) toast(`Terkirim ke Google Sheet: ${item.manualCode}`, 'success');
-        return true;
+      if (fbConnected) {
+        await window.BBIFirebase.upsertItem(item, photo?.dataUrl || '');
       }
 
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const data = await res.json().catch(() => ({ ok: true }));
-      if (data && data.ok === false) throw new Error(data.error || 'Sync failed');
+      if (state.settings.gasUrl) {
+        const payload = {
+          action: 'upsert',
+          item: {
+            ...item,
+            dimensions: `${item.length}x${item.width}x${item.height}`,
+            photoDataUrl: photo?.dataUrl || '',
+          },
+        };
+
+        try {
+          const res = await fetch(state.settings.gasUrl, {
+            method: 'POST',
+            redirect: 'follow',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload),
+          });
+          if (res.ok) {
+            const data = await res.json().catch(() => ({ ok: true }));
+            if (data?.photoUrl) item.photoUrl = data.photoUrl;
+          }
+        } catch (_) {
+          await fetch(state.settings.gasUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload),
+          }).catch(() => {});
+        }
+      }
 
       item.syncStatus = 'synced';
-      if (data?.photoUrl) item.photoUrl = data.photoUrl;
       await BBIStockDB.saveItem(item);
       await reloadData();
-      if (!silent) toast(`Tersinkron ke Google Sheet: ${item.manualCode}`, 'success');
+      if (!silent) toast(`Tersinkron: ${item.manualCode}`, 'success');
       return true;
     } catch (err) {
       console.error('Sync error:', err);
@@ -791,7 +706,7 @@
       await reloadData();
       pill.textContent = 'Sync Error';
       pill.className = 'sync-pill error';
-      if (!silent) toast(`Gagal sync: ${err.message || 'cek koneksi/URL'}`, 'error');
+      if (!silent) toast(`Gagal sync: ${err.message || 'cek koneksi/config'}`, 'error');
       return false;
     } finally {
       iconSync.classList.remove('spin');
@@ -803,14 +718,6 @@
   let lastRemoteSignature = '';
 
   async function pullFromSheets(silent = false, force = false) {
-    if (useSupabase()) {
-      try {
-        return await pullFromSupabase(silent, force);
-      } catch (err) {
-        console.warn('Pull from Supabase skipped:', err);
-        return 0;
-      }
-    }
     if (!state.settings.gasUrl) return 0;
     try {
       let res = await fetch(`${state.settings.gasUrl}?t=${Date.now()}`, {
@@ -897,9 +804,9 @@
       syncQueued = true;
       return;
     }
-    if (!hasRemoteBackend()) {
+    if (!state.settings.gasUrl) {
       if (!silent) {
-        toast('Isi Supabase atau URL Google Apps Script di Pengaturan terlebih dahulu', 'error');
+        toast('Isi URL Google Apps Script di Pengaturan terlebih dahulu', 'error');
         navigate('settings');
       }
       return;
@@ -916,7 +823,9 @@
         if (success) ok++;
       }
 
-      const pulled = await pullFromSheets(true, !silent);
+      const pulled = window.BBIFirebase?.isConnected()
+        ? 0
+        : await pullFromSheets(true, !silent);
 
       if (pending.length > 0) {
         await BBIStockDB.addHistory({
@@ -1338,8 +1247,8 @@
           BBIStockDB.saveItem(it).then(() => {
             renderProducts();
             toast(it.marked ? `${it.manualCode} ditandai terinput` : `Tanda ${it.manualCode} dilepas`, 'info', 1600);
-            if (state.settings.autoSync && hasRemoteBackend() && navigator.onLine) {
-              syncAllPending(true);
+            if (window.BBIFirebase?.isConnected() && navigator.onLine) {
+              syncSingleItem(it, true);
             }
           });
         }
@@ -1471,7 +1380,7 @@
       await reloadData();
       showProgress(false);
       toast(`${targets.length} produk dipindahkan ke gudang bbi`, 'success');
-      if (hasRemoteBackend() && state.settings.autoSync && navigator.onLine) {
+      if (state.settings.autoSync && state.settings.gasUrl && navigator.onLine) {
         syncAllPending(true);
       }
     });
@@ -1491,77 +1400,50 @@
       toast('Nama petugas disimpan', 'success');
     });
 
-    $('#btn-save-supabase')?.addEventListener('click', async () => {
-      state.settings.supabaseUrl = $('#setting-supabase-url').value.trim().replace(/\/+$/, '');
-      state.settings.supabaseKey = $('#setting-supabase-key').value.trim();
-      state.settings.autoSync = $('#setting-autosync').checked;
-      saveSettings();
-
-      if (!useSupabase()) {
-        toast('Isi Supabase URL dan Anon Public Key terlebih dahulu', 'error');
+    $('#btn-save-firebase')?.addEventListener('click', async () => {
+      const raw = $('#setting-firebase-config')?.value || '';
+      if (!raw.trim()) {
+        state.settings.firebaseConfig = null;
+        window.BBIFirebase?.disconnect();
+        saveSettings();
+        toast('Config Firebase dikosongkan', 'info');
         return;
       }
 
-      showProgress(true);
       try {
-        const res = await fetch(`${sbBaseUrl()}/rest/v1/stok_bbi?select=id_sistem&limit=1`, {
-          headers: sbHeaders(),
-        });
-        if (res.ok) {
-          toast('Koneksi Supabase berhasil! Menarik data...', 'success');
-          lastRemoteSignature = '';
-          await syncAllPending(false);
-        } else {
-          const msg = await res.text().catch(() => '');
-          toast(`Supabase HTTP ${res.status}: pastikan sudah jalankan supabase-schema.sql`, 'error', 4000);
-          console.error(msg);
+        const parsed = parseFirebaseConfigInput(raw);
+        if (!window.BBIFirebase?.isValidConfig(parsed)) {
+          toast('Config tidak lengkap (butuh apiKey, projectId, appId)', 'error');
+          return;
         }
+        state.settings.firebaseConfig = parsed;
+        saveSettings();
+        showProgress(true);
+        const ok = await initFirebaseSync();
+        if (ok) toast('Firebase Firestore terhubung (Real-Time)!', 'success');
       } catch (err) {
-        toast('Gagal menghubungi Supabase (cek URL/Key)', 'error');
+        toast('Format Firebase Config tidak valid', 'error');
       } finally {
         showProgress(false);
       }
     });
 
-    $('#btn-migrate-supabase')?.addEventListener('click', async () => {
-      state.settings.supabaseUrl = $('#setting-supabase-url').value.trim().replace(/\/+$/, '');
-      state.settings.supabaseKey = $('#setting-supabase-key').value.trim();
-      saveSettings();
-
-      if (!useSupabase()) {
-        toast('Simpan Supabase URL & Anon Key terlebih dahulu', 'error');
+    $('#btn-migrate-firebase')?.addEventListener('click', async () => {
+      if (!window.BBIFirebase?.isConnected()) {
+        toast('Hubungkan Firebase Config terlebih dahulu', 'error');
         return;
       }
-
+      if (state.items.length === 0) {
+        toast('Belum ada data untuk dimigrasi', 'info');
+        return;
+      }
       showProgress(true);
       try {
-        if (state.items.length === 0 && state.settings.gasUrl) {
-          const res = await fetch(`${state.settings.gasUrl}?t=${Date.now()}`, { redirect: 'follow' });
-          const data = await res.json().catch(() => null);
-          if (data?.ok && Array.isArray(data.items)) {
-            for (const item of data.items) {
-              await BBIStockDB.saveItem(item);
-            }
-            await reloadData();
-          }
-        }
-
-        if (state.items.length === 0) {
-          toast('Tidak ada data untuk dimigrasi', 'info');
-          return;
-        }
-
-        let ok = 0;
-        for (const item of state.items) {
-          try {
-            await supabaseUpsert(item);
-            ok++;
-          } catch (err) {
-            console.error('Migrate item failed:', item.id, err);
-          }
-        }
-        await reloadData();
-        toast(`Migrasi selesai: ${ok}/${state.items.length} produk masuk ke Supabase`, 'success', 3500);
+        const count = await window.BBIFirebase.migrateBatch(state.items, state.photos);
+        toast(`Migrasi berhasil: ${count} item terkirim ke Firebase!`, 'success');
+      } catch (err) {
+        console.error(err);
+        toast(`Migrasi gagal: ${err.message}`, 'error');
       } finally {
         showProgress(false);
       }
@@ -1663,14 +1545,18 @@
     setupPWA();
     await reloadData();
 
+    if (state.settings.firebaseConfig) {
+      await initFirebaseSync();
+    }
+
     const canAutoSync = () =>
       state.settings.autoSync &&
-      hasRemoteBackend() &&
+      (window.BBIFirebase?.isConnected() || state.settings.gasUrl) &&
       navigator.onLine &&
       document.visibilityState === 'visible' &&
       $('#item-modal').classList.contains('hidden');
 
-    if (state.settings.autoSync && hasRemoteBackend() && navigator.onLine) {
+    if (state.settings.autoSync && (window.BBIFirebase?.isConnected() || state.settings.gasUrl) && navigator.onLine) {
       syncAllPending(true);
     }
     window.addEventListener('online', () => {
@@ -1680,7 +1566,10 @@
       if (canAutoSync()) syncAllPending(true);
     });
     setInterval(() => {
-      if (canAutoSync()) syncAllPending(true);
+      // Saat Firebase Real-Time aktif, polling 20 detik hanya mengirim antrean pending (onSnapshot menangani pull otomatis)
+      if (canAutoSync() && (!window.BBIFirebase?.isConnected() || state.items.some((i) => i.syncStatus !== 'synced'))) {
+        syncAllPending(true);
+      }
     }, 20000);
   }
 

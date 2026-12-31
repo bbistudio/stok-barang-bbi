@@ -8,6 +8,7 @@ const ASSETS = [
   './index.html',
   './styles.css',
   './db.js',
+  './firebase-sync.js',
   './app.js',
   './manifest.webmanifest',
   './icons/icon-192.png',
@@ -32,8 +33,12 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
-  // Jangan cache request POST/API ke Google Apps Script
-  if (request.method !== 'GET' || request.url.includes('script.google.com')) {
+  // Jangan cache request POST/API ke Google Apps Script atau Firebase
+  if (
+    request.method !== 'GET' ||
+    request.url.includes('script.google.com') ||
+    request.url.includes('googleapis.com')
+  ) {
     return;
   }
 
